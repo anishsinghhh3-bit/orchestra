@@ -86,7 +86,7 @@ export function WorkforceModal({
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[1px]" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-xl">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] max-h-[90dvh] overflow-y-auto w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-xl">
           <div className="flex items-start justify-between">
             <div>
               <Dialog.Title className="text-base font-semibold text-[#0A0A0A]">
@@ -217,14 +217,14 @@ export function PlansModal({ totalTokensUsed }: { totalTokensUsed: number }) {
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/25 backdrop-blur-[1px]" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-xl">
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] overflow-y-auto w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-[#E5E5E5] bg-white p-6 shadow-xl">
           <div className="flex items-start justify-between">
             <div>
               <Dialog.Title className="text-base font-semibold text-[#0A0A0A]">
                 Studio Plans &amp; Credit Usage
               </Dialog.Title>
               <Dialog.Description className="mt-1 text-xs text-[#666666]">
-                Transparent metered usage for AI synthesis, sandboxed builds, and browser quality checks.
+                Proposed plans for the studio. Selecting a plan here previews it. Billing is inactive.
               </Dialog.Description>
             </div>
             <Dialog.Close className="rounded-md p-1 text-[#666666] hover:text-[#0A0A0A]">
@@ -233,9 +233,9 @@ export function PlansModal({ totalTokensUsed }: { totalTokensUsed: number }) {
           </div>
 
           <div className="mt-4 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] px-4 py-3 text-xs flex items-center justify-between">
-            <span className="text-[#555555]">Current Session Usage</span>
+            <span className="text-[#555555]">Recorded project usage</span>
             <span className="font-mono font-semibold text-[#0A0A0A]">
-              {totalTokensUsed.toLocaleString()} / 50,000 credits
+              {totalTokensUsed.toLocaleString()} model tokens
             </span>
           </div>
 

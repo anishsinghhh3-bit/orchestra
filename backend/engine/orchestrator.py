@@ -135,8 +135,8 @@ class CentralOrchestrator:
                         necessary_features=[str(x) for x in parsed.get("necessary_features", [])[:6]],
                         user_expectations=[str(x) for x in parsed.get("user_expectations", [])[:5]],
                         opportunities=[str(x) for x in parsed.get("opportunities", [])[:5]],
-                        verified_information=[str(x) for x in parsed.get("verified_information", [])[:5]],
-                        assumptions=[str(x) for x in parsed.get("assumptions", [])[:5]],
+                        verified_information=[f"Requested by the user: {req.idea_prompt}"],
+                        assumptions=[str(x) for x in (parsed.get("assumptions", []) + parsed.get("verified_information", []))[:10]],
                         recommendations=[str(x) for x in parsed.get("recommendations", [])[:5]],
                         model_used=f"{llm_res.provider.value}:{llm_res.model_name}",
                         tokens_used=llm_res.tokens_used,
@@ -147,15 +147,13 @@ class CentralOrchestrator:
                     research = None
 
         if research is None:
-            tokens = 940
+            tokens = 0
             research = build_research_document(
                 req.idea_prompt,
                 req.title,
                 f"{assignment.provider.value}:{assignment.model_name}",
                 tokens,
             )
-            project.tokens_used += tokens
-            project.cost_cents = round(project.cost_cents + 0.42, 3)
 
         project.title = req.title or research.product_title
         project.research = research
@@ -216,9 +214,6 @@ class CentralOrchestrator:
                     spec.edge_cases = [str(e) for e in parsed["edge_cases"][:6]]
                 project.tokens_used += llm_res.tokens_used
                 project.cost_cents = round(project.cost_cents + llm_res.cost_cents, 3)
-        else:
-            project.tokens_used += 1120
-            project.cost_cents = round(project.cost_cents + 0.56, 3)
 
         project.specification = spec
         project.status = "awaiting_approval"
@@ -265,8 +260,6 @@ class CentralOrchestrator:
 
         directions = build_design_directions(project.research)
         project.design_bundle = DesignIntelligenceBundle(directions=directions)
-        project.tokens_used += 880
-        project.cost_cents = round(project.cost_cents + 0.31, 3)
         project.status = "awaiting_approval"
 
         self._log_event(
@@ -333,8 +326,8 @@ class CentralOrchestrator:
                 model_provider=be_model.provider,
                 model_name=be_model.model_name,
                 status="completed",
-                tokens_used=640,
-                cost_cents=0.38,
+                tokens_used=0,
+                cost_cents=0,
                 output_summary="Published unified record schema and error envelope contract.",
             ),
             EngineeringTask(
@@ -346,8 +339,8 @@ class CentralOrchestrator:
                 model_provider=be_model.provider,
                 model_name=be_model.model_name,
                 status="completed",
-                tokens_used=1520,
-                cost_cents=0.91,
+                tokens_used=0,
+                cost_cents=0,
                 output_summary="Generated 001_initial_schema.sql and /api/records route handler.",
             ),
             EngineeringTask(
@@ -359,8 +352,8 @@ class CentralOrchestrator:
                 model_provider=fe_model.provider,
                 model_name=fe_model.model_name,
                 status="completed",
-                tokens_used=1890,
-                cost_cents=1.13,
+                tokens_used=0,
+                cost_cents=0,
                 output_summary=f"Implemented responsive UI using {selected.name} Design Constitution.",
             ),
             EngineeringTask(
@@ -372,8 +365,8 @@ class CentralOrchestrator:
                 model_provider=sec_model.provider,
                 model_name=sec_model.model_name,
                 status="completed",
-                tokens_used=420,
-                cost_cents=0.05,
+                tokens_used=0,
+                cost_cents=0,
                 output_summary="Verified zero secret exposure and complete RLS coverage.",
             ),
         ]
@@ -403,8 +396,6 @@ class CentralOrchestrator:
         )
         project.files = verified_files
         project.qa_report = qa_report
-        project.tokens_used += 580
-        project.cost_cents = round(project.cost_cents + 0.08, 3)
 
         self._log_event(
             project,
@@ -470,7 +461,7 @@ class CentralOrchestrator:
         )
 
         rev_title = f"Revision v{next_version}"
-        rev_note = f"Applied instruction: {clean_instruction}"
+        rev_note = f"Requested change: {clean_instruction}"
         if llm_res:
             parsed = safe_parse_json(llm_res.content)
             if parsed:
@@ -492,9 +483,6 @@ class CentralOrchestrator:
                     )
                 project.tokens_used += llm_res.tokens_used
                 project.cost_cents = round(project.cost_cents + llm_res.cost_cents, 3)
-        else:
-            project.tokens_used += 650
-            project.cost_cents = round(project.cost_cents + 0.35, 3)
 
         project.preview_spec.secondary_items.insert(
             0,
@@ -535,7 +523,7 @@ class CentralOrchestrator:
             Department.ORCHESTRATOR,
             Stage.DELIVERY,
             "iteration_applied",
-            f"Targeted revision v{project.version} integrated and re-verified against Design Constitution.",
+            f"Revision v{project.version} saved and source checks completed.",
             f"{assignment.provider.value}:{assignment.model_name}",
         )
         self.store.save_project(project)

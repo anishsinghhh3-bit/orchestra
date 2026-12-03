@@ -931,7 +931,7 @@ export function DeliveryStageView({
               Continue Development (Iterate on v{project.version})
             </h4>
             <p className="mt-1 text-xs text-[#666666]">
-              Request a targeted improvement without breaking your approved Design Constitution.
+              Save a revision note and regenerate the starter files with the updated preview data.
             </p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <input

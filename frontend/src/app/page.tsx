@@ -398,13 +398,24 @@ export default function OrchestraStudioPage() {
               </span>
             </div>
             <p className="mt-1 font-mono text-[10px] text-[#888888]">
-              OpenRouter · Gemini · Groq · APInex
+              {health && !Object.entries(health.providers_configured).some(([name, enabled]) => name !== "supabase" && enabled) ? "Built-in starter generator" : "OpenRouter · Gemini · Groq · APInex"}
             </p>
           </div>
         </aside>
 
         {/* Main Editorial Canvas */}
         <main className="min-w-0 flex-1 px-5 py-8 sm:px-10 sm:py-10">
+          {projects.length > 0 && (
+            <label className="mb-4 block text-xs lg:hidden">
+              Your projects
+              <select className="mt-1 block w-full rounded-lg border p-2" value={activeProject?.id || ""}
+                disabled={Boolean(thinkingPhase)}
+                onChange={(e) => setActiveProject(projects.find(p => p.id === e.target.value) || null)}>
+                <option value="">New idea</option>
+                {projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
+              </select>
+            </label>
+          )}
           {errorMsg && (
             <div className="mb-6 rounded-xl border border-[#0A0A0A] bg-[#FAFAFA] px-4 py-3 text-xs text-[#0A0A0A]">
               <span className="font-semibold">Studio Notice:</span> {errorMsg}
