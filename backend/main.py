@@ -23,6 +23,7 @@ from models.schemas import (
     SelectDesignRequest,
 )
 from store import ProjectStore
+from workspaces import CloudProjectStore, owner_id, workspace_token
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -68,13 +69,39 @@ async def rate_limit_middleware(request: Request, call_next):
     return await call_next(request)
 
 
-store = ProjectStore(BASE_DIR / "data")
+@app.middleware("http")
+async def identify_workspace(request: Request, call_next):
+    if request.method == "OPTIONS" or not request.url.path.startswith("/api/projects"):
+        return await call_next(request)
+    auth = request.headers.get("authorization", "")
+    if not re.fullmatch(r"Bearer [a-f0-9]{64}", auth):
+        return JSONResponse(status_code=401, content={"detail": "A workspace session is required."})
+    context = workspace_token.set(auth[7:])
+    try:
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+    finally:
+        workspace_token.reset(context)
+
+
+# The publishable key can only access records permitted by database row policies.
+cloud_url = os.getenv("ORCHESTRA_DATABASE_URL")
+cloud_key = os.getenv("ORCHESTRA_DATABASE_PUBLISHABLE_KEY")
+if os.getenv("RENDER") == "true":
+    cloud_url = cloud_url or "https://clvjfguickrteusocrua.supabase.co"
+    cloud_key = cloud_key or "sb_publishable_nMMKoaSZYCIVsbV4sXnfQQ_clK7zGNj"
+store = CloudProjectStore(cloud_url, cloud_key) if cloud_url and cloud_key else ProjectStore(BASE_DIR / "data")
 orchestrator = CentralOrchestrator(store=store, sandbox_root=BASE_DIR / "workspace_sandbox")
 
 
 def _validate_project_id(project_id: str) -> None:
-    if not UUID_PATTERN.match(project_id):
+    if not UUID_PATTERN.fullmatch(project_id):
         raise HTTPException(status_code=400, detail="Invalid project identifier")
+    if isinstance(store, ProjectStore):
+        record = store.get_project(project_id)
+        if not record or record.user_id != owner_id():
+            raise HTTPException(status_code=404, detail="Project not found")
 
 
 @app.get("/health")
@@ -87,14 +114,14 @@ def health_check():
             "gemini": bool(os.getenv("GEMINI_API_KEY")),
             "groq": bool(os.getenv("GROQ_API_KEY")),
             "apinex": bool(os.getenv("APINEX_API_KEY")),
-            "supabase": bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY")),
+            "supabase": isinstance(store, CloudProjectStore) or bool(os.getenv("SUPABASE_URL") and os.getenv("SUPABASE_SERVICE_ROLE_KEY")),
         },
     }
 
 
 @app.get("/api/projects", response_model=list[ProjectRecord])
 def list_projects(user_id: str | None = None):
-    return store.list_projects(user_id=user_id)
+    return store.list_projects(user_id=owner_id())
 
 
 @app.get("/api/projects/{project_id}", response_model=ProjectRecord)
@@ -118,7 +145,7 @@ def delete_project(project_id: str):
 
 @app.post("/api/projects", response_model=ProjectRecord)
 async def create_project(req: ProjectCreateRequest):
-    return await orchestrator.start_project(req)
+    return await orchestrator.start_project(req.model_copy(update={"user_id": owner_id()}))
 
 
 @app.post("/api/projects/{project_id}/plan", response_model=ProjectRecord)

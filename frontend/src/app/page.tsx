@@ -74,8 +74,8 @@ export default function OrchestraStudioPage() {
       if (list.length > 0 && !activeProject) {
         setActiveProject(list[0]);
       }
-    } catch {
-      // Backend might still be starting
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : "Could not load projects.");
     }
   }, [activeProject]);
 
@@ -319,7 +319,7 @@ export default function OrchestraStudioPage() {
               <div className="mt-2 space-y-1">
                 {projects.length === 0 ? (
                   <p className="px-2 py-3 text-xs text-[#888888]">
-                    No projects yet. Submit an idea to begin Stage 01.
+                    Projects are private to this browser. Submit an idea to begin.
                   </p>
                 ) : (
                   projects.map((p) => {
@@ -539,7 +539,7 @@ export default function OrchestraStudioPage() {
                 <DeliveryStageView
                   project={activeProject}
                   busy={Boolean(thinkingPhase)}
-                  exportUrl={orchestraApi.exportZipUrl(activeProject.id)}
+                  onExport={() => orchestraApi.downloadZip(activeProject.id).catch((err: Error) => setErrorMsg(err.message))}
                   onIterate={handleIterate}
                 />
               )}

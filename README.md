@@ -19,3 +19,18 @@
    npm run dev
    ```
 3. Open `http://localhost:3000`.
+
+## Hosted workspaces
+
+The production studio uses a private guest workspace for each browser and site address.
+Bookmark the same website and export ZIPs of finished projects. Clearing site data
+removes the workspace access token. Projects are stored in Supabase, including source
+files required to export them after a Render restart. Existing local studio projects
+stay local. The QA sandbox on Render is temporary.
+
+Migration `supabase/migrations/002_private_workspaces.sql` creates the guest workspace
+table and row policies. The backend forwards the browser's workspace token to the
+database over HTTPS and uses a publishable key. The production defaults refer to
+the Orchestra project. Set ORCHESTRA_DATABASE_URL and ORCHESTRA_DATABASE_PUBLISHABLE_KEY
+together to use a different project. Provider keys are optional. Without them the
+studio uses its built-in generator.

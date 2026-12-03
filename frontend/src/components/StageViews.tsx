@@ -627,14 +627,14 @@ export function DesignStageView({
 interface DeliveryViewProps {
   project: ProjectRecord;
   busy: boolean;
-  exportUrl: string;
+  onExport: () => void;
   onIterate: (instruction: string) => Promise<void>;
 }
 
 export function DeliveryStageView({
   project,
   busy,
-  exportUrl,
+  onExport,
   onIterate,
 }: DeliveryViewProps) {
   const defaultCodePath =
@@ -711,13 +711,13 @@ export function DeliveryStageView({
           </p>
         </div>
 
-        <a
-          href={exportUrl}
-          download
+        <button
+          type="button"
+          onClick={onExport}
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white hover:opacity-90"
         >
           <Download className="h-3.5 w-3.5" /> Export Source (.zip)
-        </a>
+        </button>
       </div>
 
       {/* Main Delivery Tabs */}

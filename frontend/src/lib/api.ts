@@ -3,7 +3,16 @@ import { ProductSpecification, ProjectRecord, ProviderHealth } from "./types";
 const API_BASE =
   process.env.NEXT_PUBLIC_ORCHESTRA_API_URL || "http://127.0.0.1:8000";
 
-const REQUEST_TIMEOUT_MS = 45_000;
+const REQUEST_TIMEOUT_MS = 120_000;
+
+function workspaceHeaders() {
+  let token = localStorage.getItem("orchestra.workspace.v1");
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+    token = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("orchestra.workspace.v1", token);
+  }
+  return { Authorization: `Bearer ${token}` };
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const controller = new AbortController();
@@ -14,6 +23,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
+        ...workspaceHeaders(),
         ...(init?.headers || {}),
       },
     });
@@ -91,5 +101,15 @@ export const orchestraApi = {
       method: "POST",
       body: JSON.stringify({ instruction }),
     }),
+  async downloadZip(id: string) {
+    const response = await fetch(this.exportZipUrl(id), { headers: workspaceHeaders() });
+    if (!response.ok) throw new Error("Could not download the project. Please retry.");
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `orchestra-${id}.zip`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  },
   exportZipUrl: (id: string) => `${API_BASE}/api/projects/${id}/export`,
 };

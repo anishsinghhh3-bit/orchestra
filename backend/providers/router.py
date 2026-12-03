@@ -258,7 +258,7 @@ class MultiModelRouter:
                         )
 
                     if assignment.provider == AIProviderName.APINEX:
-                        base = (creds.apinex_base_url or os.getenv("APINEX_BASE_URL") or "").rstrip("/")
+                        base = ((creds.apinex_base_url if creds.apinex_api_key else None) or os.getenv("APINEX_BASE_URL") or "").rstrip("/")
                         if not base:
                             continue
                         resp = await client.post(

@@ -47,7 +47,7 @@ class ProjectStore:
             except Exception:
                 continue
         if user_id:
-            records = [r for r in records if r.user_id == user_id or r.user_id == "studio-user"]
+            records = [r for r in records if r.user_id == user_id]
         records.sort(key=lambda r: r.updated_at, reverse=True)
         return records
 
