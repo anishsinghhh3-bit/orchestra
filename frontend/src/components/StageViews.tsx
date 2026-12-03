@@ -211,7 +211,7 @@ export function ResearchStageView({
 interface PlanningViewProps {
   project: ProjectRecord;
   busy: boolean;
-  onUpdatePlan: (spec: ProductSpecification) => Promise<void>;
+  onUpdatePlan: (spec: ProductSpecification) => Promise<boolean>;
   onApprovePlan: () => void;
 }
 
@@ -223,6 +223,7 @@ export function PlanningStageView({
 }: PlanningViewProps) {
   const spec = project.specification;
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [draftNav, setDraftNav] = useState(spec?.navigation_model || "");
   const [draftArch, setDraftArch] = useState(spec?.architecture_summary || "");
   const [draftEdge, setDraftEdge] = useState((spec?.edge_cases || []).join("\n"));
@@ -237,8 +238,9 @@ export function PlanningStageView({
   if (!spec) return null;
 
   async function saveEdits() {
-    if (!spec) return;
-    await onUpdatePlan({
+    if (!spec || saving) return;
+    setSaving(true);
+    const saved = await onUpdatePlan({
       ...spec,
       navigation_model: draftNav,
       architecture_summary: draftArch,
@@ -247,7 +249,8 @@ export function PlanningStageView({
         .map((s) => s.trim())
         .filter(Boolean),
     });
-    setEditing(false);
+    setSaving(false);
+    if (saved) setEditing(false);
   }
 
   return (
@@ -267,6 +270,7 @@ export function PlanningStageView({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
+            disabled={busy || saving}
             onClick={() => {
               setDraftNav(spec.navigation_model);
               setDraftArch(spec.architecture_summary);
@@ -279,7 +283,7 @@ export function PlanningStageView({
           </button>
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || editing || saving}
             onClick={onApprovePlan}
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
           >
@@ -321,6 +325,7 @@ export function PlanningStageView({
           </div>
           <button
             type="button"
+            disabled={saving}
             onClick={saveEdits}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0A0A0A] px-4 text-xs font-medium text-white"
           >

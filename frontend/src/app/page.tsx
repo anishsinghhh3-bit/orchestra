@@ -139,13 +139,15 @@ export default function OrchestraStudioPage() {
   }
 
   async function handleUpdatePlan(spec: ProductSpecification) {
-    if (!activeProject) return;
+    if (!activeProject) return false;
     setErrorMsg(null);
     try {
       const updated = await orchestraApi.updatePlan(activeProject.id, spec);
       upsertProjectInList(updated);
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to update plan");
+      return false;
     }
   }
 
