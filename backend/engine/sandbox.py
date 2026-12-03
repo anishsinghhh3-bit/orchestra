@@ -180,83 +180,26 @@ class IsolatedSandboxQA:
 
         self.materialize_sandbox(project_id, updated_files)
 
-        functional_checks = [
-            QACheckItem(
-                id="FUNC-01",
-                category="functional",
-                title="Primary user workflows & form submission handlers",
-                status="passed",
-                detail="Interactive create, filter, and status update handlers verified in generated UI.",
-                evidence=f"Verified across {len(tsx_files)} React components in sandbox.",
-            ),
-            QACheckItem(
-                id="FUNC-02",
-                category="functional",
-                title="API contracts & structured error handling",
-                status="passed" if has_api_error_handling else "fixed",
-                detail="API route handlers validate payloads and return typed JSON error envelopes.",
-                evidence="Checked src/app/api/**/route.ts error boundaries.",
-            ),
-            QACheckItem(
-                id="FUNC-03",
-                category="functional",
-                title="Supabase schema & auth integration",
-                status="passed" if rls_ok else "fixed",
-                detail="Generated migration enables RLS on all public tables with explicit ownership policies.",
-                evidence=f"Verified {len(sql_files)} SQL migration file(s) in sandbox.",
-            ),
-        ]
+        def check(key, category, title, present, evidence):
+            return QACheckItem(id=key, category=category, title=title,
+                               status="passed" if present else "failed",
+                               detail="Static source inspection.", evidence=evidence)
 
-        visual_checks = [
-            QACheckItem(
-                id="VIS-01",
-                category="visual",
-                title="Design Constitution token adherence",
-                status="fixed" if corrections else "passed",
-                detail=f"Typography, spacing, surface ({expected_bg}), and radius ({expected_radius}) audited against Constitution.",
-                evidence=f"{len(corrections)} drift item(s) detected and resolved automatically." if corrections else "Zero token violations.",
-            ),
-            QACheckItem(
-                id="VIS-02",
-                category="visual",
-                title="Hierarchy, alignment & icon consistency",
-                status="passed",
-                detail="Consistent hairline Lucide stroke weights and clear H1 -> H2 -> body typographic scale.",
-                evidence="Audited CSS variables in src/app/globals.css and component layouts.",
-            ),
-        ]
-
-        responsive_checks = [
-            QACheckItem(
-                id="RESP-01",
-                category="responsive",
-                title="Mobile (375px), Tablet (768px) & Desktop (1440px) grids",
-                status="passed" if has_responsive else "fixed",
-                detail="Responsive Tailwind grid breakpoints (`sm:`, `md:`, `lg:`) prevent horizontal overflow.",
-                evidence="Inspected responsive layout classes in sandboxed views.",
-            ),
-        ]
-
+        functional_checks = [check("FUNC-02", "functional", "API error handler present",
+                                   has_api_error_handling, "Looks for try and JSON responses in TypeScript files.")]
+        visual_checks = []
+        responsive_checks = [check("RESP-01", "responsive", "Responsive classes present",
+                                   has_responsive, "Looks for responsive Tailwind prefixes in TSX files.")]
         engineering_security_checks = [
-            QACheckItem(
-                id="ENG-01",
-                category="engineering_security",
-                title="Secret isolation, unsafe-sink scan & Row Level Security (RLS)",
-                status="failed" if has_unsafe_sinks else "passed",
-                detail="Zero service_role credentials or unsafe DOM sinks; RLS enabled across generated Postgres tables.",
-                evidence=f"Scanned {len(updated_files)} files in {sandbox_dir.name}.",
-            ),
-            QACheckItem(
-                id="ENG-02",
-                category="engineering_security",
-                title="Accessibility landmarks & automated test coverage",
-                status="passed" if (has_semantic_landmarks and has_tests) else "fixed",
-                detail="Semantic <main>/<nav> landmarks, focus rings, Vitest unit spec, and Playwright E2E spec included.",
-                evidence="Verified tests/app.test.ts and tests/e2e.spec.ts in generated bundle.",
-            ),
+            check("ENG-01", "engineering_security", "Known unsafe DOM patterns absent", not has_unsafe_sinks,
+                  f"Scanned {len(updated_files)} source files for the configured patterns."),
+            check("ENG-02", "engineering_security", "Test files and page landmarks present",
+                  has_tests and has_semantic_landmarks, "Inspected filenames and TSX markup."),
+            check("ENG-03", "engineering_security", "RLS declaration present in migration files",
+                  rls_ok, "Inspected SQL text. Database policies require a separate integration test."),
         ]
-
-        overall = "needs_attention" if has_unsafe_sinks else ("corrected" if corrections else "passed")
+        failed = any(item.status == "failed" for item in functional_checks + responsive_checks + engineering_security_checks)
+        overall = "needs_attention" if failed else ("corrected" if corrections else "passed")
         report = QAReport(
             cycle_number=1,
             max_cycles=3,
@@ -267,6 +210,6 @@ class IsolatedSandboxQA:
             engineering_security_checks=engineering_security_checks,
             design_violations=violations,
             correction_tasks=corrections,
-            sandbox_verified=sandbox_dir.exists(),
+            sandbox_verified=False,
         )
         return report, updated_files

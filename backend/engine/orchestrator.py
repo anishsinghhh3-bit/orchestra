@@ -293,8 +293,10 @@ class CentralOrchestrator:
 
         selected: DesignDirection | None = next(
             (d for d in project.design_bundle.directions if d.id == direction_id),
-            project.design_bundle.directions[0],
+            None,
         )
+        if selected is None:
+            raise ValueError("Unknown design direction. Select one of this project's directions.")
         design_model = self.router.select_model("design_critique", credentials)
         constitution, reviews = build_design_constitution(
             selected,
@@ -409,7 +411,7 @@ class CentralOrchestrator:
             Department.QA,
             Stage.QA,
             "qa_verified",
-            f"Sandboxed QA passed ({qa_report.overall_status}) in cycle {qa_report.cycle_number}/{qa_report.max_cycles}.",
+            f"Static source checks completed ({qa_report.overall_status}) in cycle {qa_report.cycle_number}/{qa_report.max_cycles}.",
             f"{qa_model.provider.value}:{qa_model.model_name}",
         )
 
@@ -421,7 +423,7 @@ class CentralOrchestrator:
             VersionEntry(
                 version=project.version,
                 timestamp=_now(),
-                summary=f"Delivered v{project.version} with '{selected.name}' Design Constitution and verified QA",
+                summary=f"Delivered v{project.version} with '{selected.name}' Design Constitution and source checks",
             )
         )
         self._log_event(

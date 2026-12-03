@@ -699,7 +699,7 @@ export function DeliveryStageView({
             </span>
             {qa && (
               <span className="rounded border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[10px] font-mono text-[#333333]">
-                QA: {qa.overall_status.toUpperCase()} · Cycle {qa.cycle_number}/{qa.max_cycles}
+                Source checks: {qa.overall_status.toUpperCase()} · Cycle {qa.cycle_number}/{qa.max_cycles}
               </span>
             )}
           </div>
@@ -724,7 +724,7 @@ export function DeliveryStageView({
       <Tabs.Root defaultValue="preview" className="space-y-5">
         <Tabs.List className="flex flex-wrap gap-1 border-b border-[#E5E5E5] pb-3">
           {[
-            { value: "preview", label: "Live Preview", icon: Sparkles },
+            { value: "preview", label: "Design Preview", icon: Sparkles },
             { value: "code", label: `Source Code (${project.files.length})`, icon: Code2 },
             { value: "qa", label: "QA & Engineering", icon: ShieldCheck },
             { value: "constitution", label: "Design Constitution", icon: Layers },
@@ -837,10 +837,10 @@ export function DeliveryStageView({
             <section className="rounded-xl border border-[#E5E5E5] bg-white p-6 space-y-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold uppercase tracking-wider">
-                  Stage 05 · Sandboxed Quality Assurance
+                  Stage 05 · Source checks
                 </h3>
                 <span className="font-mono text-[11px] text-[#666666]">
-                  Isolated sandbox verified · Bounded cycle {qa.cycle_number}/{qa.max_cycles}
+                  Browser execution pending · Cycle {qa.cycle_number}/{qa.max_cycles}
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

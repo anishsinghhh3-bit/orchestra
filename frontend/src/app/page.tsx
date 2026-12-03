@@ -404,7 +404,7 @@ export default function OrchestraStudioPage() {
         </aside>
 
         {/* Main Editorial Canvas */}
-        <main className="flex-1 px-5 py-8 sm:px-10 sm:py-10">
+        <main className="min-w-0 flex-1 px-5 py-8 sm:px-10 sm:py-10">
           {errorMsg && (
             <div className="mb-6 rounded-xl border border-[#0A0A0A] bg-[#FAFAFA] px-4 py-3 text-xs text-[#0A0A0A]">
               <span className="font-semibold">Studio Notice:</span> {errorMsg}
@@ -438,7 +438,7 @@ export default function OrchestraStudioPage() {
               </h1>
 
               <p className="mt-4 text-sm leading-relaxed text-[#555555]">
-                Describe your software idea in plain language. ORCHESTRA coordinates research, product planning, an original Design Constitution, parallel full-stack engineering, and browser-grade quality assurance.
+                Describe your software idea in plain language. Review a research draft, edit the plan, and choose a design before exporting your starter application.
               </p>
 
               <form onSubmit={handleStartIdea} className="mt-8 space-y-4">

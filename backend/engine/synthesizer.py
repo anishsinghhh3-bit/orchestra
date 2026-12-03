@@ -290,7 +290,7 @@ def build_research_document(idea_prompt: str, title: str | None, model_used: str
         verified_information=[
             f"User explicitly requested: \"{idea_prompt.strip()}\"",
             "Target stack uses Next.js, TypeScript, Tailwind CSS, and Supabase PostgreSQL with RLS.",
-            "Competitor UX friction centers on visual density and fragmented workflows.",
+
         ],
         assumptions=[
             "Initial rollout targets single-organization or small-team adoption before enterprise SSO.",
@@ -674,7 +674,7 @@ create policy "{safe_table}_update_own" on public.{safe_table}
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "vitest run",
+    "test": "vitest run tests/app.test.ts",
     "test:e2e": "playwright test"
   }},
   "dependencies": {{
@@ -692,6 +692,7 @@ create policy "{safe_table}_update_own" on public.{safe_table}
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "^4.0.0",
+    "@tailwindcss/postcss": "^4.0.0",
     "vitest": "^3.0.0",
     "@playwright/test": "^1.50.0"
   }}
@@ -777,7 +778,7 @@ export async function POST(req: NextRequest) {{
 
     page_tsx = f"""'use client';
 
-import React, {{ useState }} from "react";
+import React, {{ useEffect, useState }} from "react";
 import {{ Plus, Search, CheckCircle2 }} from "lucide-react";
 
 const PAGE_DATA = {page_data_json};
@@ -788,6 +789,22 @@ export default function HomePage() {{
   const [items, setItems] = useState(INITIAL_ITEMS);
   const [query, setQuery] = useState("");
   const [newTitle, setNewTitle] = useState("");
+
+  const [loaded, setLoaded] = useState(false);
+  const storageKey = "records:" + PAGE_DATA.title;
+  useEffect(() => {{
+    try {{
+      const saved = JSON.parse(localStorage.getItem(storageKey) || "null");
+      if (Array.isArray(saved) && saved.every(row => row && typeof row.name === "string" && typeof row.id === "string"))
+        setItems(saved);
+    }} catch {{ /* Browser storage may be unavailable. */ }}
+    setLoaded(true);
+  }}, [storageKey]);
+  useEffect(() => {{
+    if (loaded) {{
+      try {{ localStorage.setItem(storageKey, JSON.stringify(items)); }} catch {{ /* Keep the current session usable. */ }}
+    }}
+  }}, [items, loaded, storageKey]);
 
   const filtered = items.filter((item) =>
     item.name.toLowerCase().includes(query.toLowerCase()) ||
@@ -814,13 +831,13 @@ export default function HomePage() {{
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--fg)]">
       <header className="border-b border-[var(--border)]">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4">
           <div>
             <span className="text-xs uppercase tracking-widest text-[var(--muted)]">ORCHESTRA Built</span>
             <h1 className="text-lg font-semibold tracking-tight">{{PAGE_DATA.title}}</h1>
           </div>
-          <nav aria-label="Primary" className="flex items-center gap-6 text-sm text-[var(--muted)]">
-            {{PAGE_DATA.navItems.map((n) => (
+          <nav aria-label="Primary" className="flex flex-wrap items-center gap-3 text-sm text-[var(--muted)]">
+            {{[{{id:"overview",label:"Overview"}},{{id:"records",label:PAGE_DATA.recordsTitle}},{{id:"summary",label:PAGE_DATA.secondaryTitle}}].map((n) => (
               <a key={{n.id}} href={{`#${{n.id}}`}} className="hover:text-[var(--fg)] transition-colors">
                 {{n.label}}
               </a>
@@ -830,7 +847,7 @@ export default function HomePage() {{
       </header>
 
       <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section id="overview" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {{PAGE_DATA.kpis.map((k) => (
             <div key={{k.label}} className="border border-[var(--border)] bg-[var(--surface)] p-5" style={{{{ borderRadius: "var(--radius)" }}}}>
               <p className="text-xs text-[var(--muted)]">{{k.label}}</p>
@@ -841,7 +858,7 @@ export default function HomePage() {{
         </section>
 
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 border border-[var(--border)] bg-[var(--bg)] p-6" style={{{{ borderRadius: "var(--radius)" }}}}>
+          <div id="records" className="min-w-0 lg:col-span-2 border border-[var(--border)] bg-[var(--bg)] p-6" style={{{{ borderRadius: "var(--radius)" }}}}>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <h2 className="text-base font-semibold">{{PAGE_DATA.recordsTitle}}</h2>
               <div className="relative">
@@ -856,13 +873,13 @@ export default function HomePage() {{
               </div>
             </div>
 
-            <form onSubmit={{handleAdd}} className="mt-4 flex gap-2">
+            <form onSubmit={{handleAdd}} className="mt-4 flex flex-wrap gap-2">
               <input
                 value={{newTitle}}
                 maxLength={{160}}
                 onChange={{(e) => setNewTitle(e.target.value)}}
                 placeholder="Add new entry..."
-                className="h-10 flex-1 border border-[var(--border)] px-3 text-sm outline-none focus:border-[var(--fg)]"
+                className="h-10 min-w-0 flex-1 border border-[var(--border)] px-3 text-sm outline-none focus:border-[var(--fg)]"
                 style={{{{ borderRadius: "var(--radius)" }}}}
               />
               <button
@@ -890,7 +907,7 @@ export default function HomePage() {{
             </div>
           </div>
 
-          <aside className="border border-[var(--border)] bg-[var(--surface)] p-6" style={{{{ borderRadius: "var(--radius)" }}}}>
+          <aside id="summary" className="border border-[var(--border)] bg-[var(--surface)] p-6" style={{{{ borderRadius: "var(--radius)" }}}}>
             <h2 className="text-base font-semibold">{{PAGE_DATA.secondaryTitle}}</h2>
             <div className="mt-4 space-y-4">
               {{PAGE_DATA.secondaryItems.map((item, idx) => (
@@ -922,6 +939,16 @@ describe({json.dumps(f"{research.product_title} domain invariants")}, () => {{
 
 test({json.dumps(f"renders {research.product_title} overview")}, async ({{ page }}) => {{
   await page.goto("/");
+  await page.getByPlaceholder("Add new entry...").fill("Release QA entry");
+  await page.getByPlaceholder("Add new entry...").press("Enter");
+  await page.reload();
+  await page.getByPlaceholder("Filter records...").fill("Release QA entry");
+  await expect(page.getByText("Release QA entry", {{ exact: true }})).toBeVisible();
+  for (const link of await page.getByRole("navigation").getByRole("link").all()) {{
+    await link.click();
+    await expect(page.locator((await link.getAttribute("href"))!)).toBeVisible();
+  }}
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole("heading", {{ name: {json.dumps(research.product_title)} }})).toBeVisible();
 }});
 """
@@ -936,10 +963,12 @@ Generated by **ORCHESTRA** (*Research deeply. Design beautifully. Engineer intel
 - **Corner Radius**: `{radius}`
 
 ## Quickstart
+The starter stores changes in this browser. The sample records API and SQL migration are provided for backend integration.
+
 1. Copy `.env.example` to `.env.local` and supply your Supabase project URL & publishable key.
 2. Apply `supabase/migrations/001_initial_schema.sql` to your Supabase project.
 3. Run `npm install && npm run dev`.
-4. Run `npm test` (Vitest) and `npm run test:e2e` (Playwright).
+4. Run `npm test`, `npm run build`, `npx playwright install chromium`, then `npm run test:e2e`.
 """
 
     claude_md = f"""# {research.product_title} — Agent Continuation Guide
@@ -996,6 +1025,24 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
 """
 
     return [
+        GeneratedFile(path="postcss.config.mjs", language="javascript", department=Department.RELEASE, content='export default { plugins: { "@tailwindcss/postcss": {} } };\n'),
+        GeneratedFile(path="playwright.config.ts", language="typescript", department=Department.QA, content='''import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  testMatch: "e2e.spec.ts",
+  workers: 1,
+  use: { baseURL: "http://127.0.0.1:3100", screenshot: "only-on-failure" },
+  webServer: {
+    command: "npm run start -- --port 3100",
+    url: "http://127.0.0.1:3100",
+    timeout: 90_000
+  },
+  projects: [375, 768, 1440].map(width => ({
+    name: String(width), use: { viewport: { width, height: 900 } }
+  }))
+});
+'''),
         GeneratedFile(path="package.json", language="json", department=Department.RELEASE, content=package_json),
         GeneratedFile(path="tsconfig.json", language="json", department=Department.RELEASE, content=tsconfig_json),
         GeneratedFile(path=".env.example", language="plaintext", department=Department.RELEASE, content=env_example),
