@@ -161,6 +161,9 @@ function draw() {
     const content = el("div");
     const details = el("dl");
     for (const field of active.fields.filter(field => field.key !== active.title_field)) {
+      if (row[field.key] === undefined || row[field.key] === null || row[field.key] === "") continue;
+      if (field.kind === "relation" && row.orchestra_id.startsWith("sample-")
+          && !state[field.target].some(target => target.orchestra_id === row[field.key])) continue;
       const item = el("div");
       item.append(el("dt", field.label), el("dd", display(field, row[field.key])));
       details.append(item);
@@ -170,7 +173,7 @@ function draw() {
     content.append(heading, details);
     const actions = el("div", undefined, "actions");
     for (const action of active.actions) {
-      if (action.value === row[action.field]) continue;
+      if (action.value === row[action.field] || (action.when?.length && !action.when.includes(row[active.status_field]))) continue;
       actions.append(button(action.label, () => apply(row, action), action.label + " " + name));
     }
     actions.append(button("Edit", () => openEditor(row), "Edit " + name));

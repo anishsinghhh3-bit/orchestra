@@ -53,6 +53,7 @@ class WorkflowAction(BlueprintModel):
     field: Key
     value: Label | None = None
     delta: float | None = None
+    when: list[Label] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
     def single_operation(self):
@@ -91,6 +92,8 @@ class WorkflowCollection(BlueprintModel):
             raise ValueError("The excluded status must exist")
         for action in self.actions:
             field = by_key.get(action.field)
+            if action.when and (not self.status_field or not set(action.when) <= set(by_key[self.status_field].options)):
+                raise ValueError("Action availability must use valid statuses")
             if not field or (action.delta is not None and field.kind not in {FieldKind.MONEY, FieldKind.NUMBER}):
                 raise ValueError("Action targets an incompatible field")
             if action.value is not None and (field.kind != FieldKind.SELECT or action.value not in field.options):

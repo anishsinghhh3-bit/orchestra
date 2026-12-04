@@ -33,6 +33,7 @@ Optional collection properties may be omitted when unused. unique_together is a 
 Every field: key,label,kind,required,options,target,minimum. Omit options unless select; omit target unless relation.
 Kinds: text,long_text,email,number,money,date,time,select,checkbox,relation.
 Actions are objects with label,field and either value (an existing select option) or delta (a numeric change).
+Use optional when:["Open",...] containing valid statuses so actions apply only to appropriate states.
 sample_rows are arrays of objects with field keys and synthetic data. Omit empty fields and relations in sample rows.
 """
 
@@ -64,8 +65,8 @@ def baseline_workflow(idea: str, title: str) -> WorkflowBlueprint:
                     status("Confirmed", "Completed", "Canceled"), field("note", "Notes", "long_text", required=False)],
                 "status_field": "status", "unique_together": ["resource", "date", "time"],
                 "ignore_conflict_value": "Canceled",
-                "actions": [{"label": "Complete", "field": "status", "value": "Completed"},
-                            {"label": "Cancel booking", "field": "status", "value": "Canceled"}],
+                "actions": [{"label": "Complete", "field": "status", "value": "Completed", "when": ["Confirmed"]},
+                            {"label": "Cancel booking", "field": "status", "value": "Canceled", "when": ["Confirmed"]}],
             }],
         })
     if re.search(r"\b(?:inventory|stock|warehouse|supplier|sku)\b", lower):
@@ -85,7 +86,7 @@ def baseline_workflow(idea: str, title: str) -> WorkflowBlueprint:
                 {"key": "orders", "label": "Orders", "singular": "order", "title_field": "customer",
                  "fields": [field("customer", "Customer"), field("product", "Product", "relation", target="products"),
                             field("units", "Units", "number", minimum=1), status("Open", "Fulfilled", "Canceled")],
-                 "status_field": "status", "actions": [{"label": "Mark fulfilled", "field": "status", "value": "Fulfilled"}]},
+                 "status_field": "status", "actions": [{"label": "Mark fulfilled", "field": "status", "value": "Fulfilled", "when": ["Open"]}]},
             ],
         })
     if re.search(r"\b(?:agency|milestone|portal|client|freelance|deliverable)\b", lower):
