@@ -25,6 +25,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/orchestra-example"
           npm install --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
           npm test
           npm run build
           npx playwright install --with-deps chromium

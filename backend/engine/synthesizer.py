@@ -693,6 +693,7 @@ create policy "{safe_table}_update_own" on public.{safe_table}
     "lucide-react": "^0.475.0",
     "motion": "^12.0.0"
   }},
+  "overrides": {{"next": {{"postcss": "8.5.34"}}}},
   "devDependencies": {{
     "typescript": "^5.7.0",
     "@types/node": "^22.0.0",

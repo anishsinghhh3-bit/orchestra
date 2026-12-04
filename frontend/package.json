@@ -1,7 +1,7 @@
 {
   "name": "orchestra-studio",
   "version": "1.0.0",
-  "description": "ORCHESTRA — AI Product Studio",
+  "description": "ORCHESTRA \u2014 AI Product Studio",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -39,5 +39,10 @@
     "typescript": "^5.9.3",
     "vite": "^6.4.6",
     "vitest": "^3.2.7"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.34"
+    }
   }
 }
