@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from engine import storefront
 from engine.sandbox import IsolatedSandboxQA
 from engine.synthesizer import (
     build_design_constitution,
@@ -97,20 +98,22 @@ class CentralOrchestrator:
         )
 
         # Stage 1: Research & Understanding (try live multi-provider JSON call, fallback gracefully)
-        llm_res = await self.router.complete_json(
-            task_profile="research_reasoning",
-            system_prompt=(
-                "You are ORCHESTRA Research & Product Strategy Department. "
-                "Return strict JSON with keys: product_title (string), summary (string), "
-                "target_users (string[]), user_problems (string[]), "
-                "competitors (array of {name, category, strengths: string[], weaknesses: string[]}), "
-                "necessary_features (string[]), user_expectations (string[]), opportunities (string[]), "
-                "verified_information (string[]), assumptions (string[]), recommendations (string[])."
-            ),
-            user_prompt=f"Analyze this software product idea thoroughly before any coding:\n{req.idea_prompt}",
-            credentials=req.credentials,
-            max_tokens=1800,
-        )
+        llm_res = None
+        if not storefront.is_clothing_shop(req.idea_prompt):
+            llm_res = await self.router.complete_json(
+                task_profile="research_reasoning",
+                system_prompt=(
+                    "You are ORCHESTRA Research & Product Strategy Department. "
+                    "Return strict JSON with keys: product_title (string), summary (string), "
+                    "target_users (string[]), user_problems (string[]), "
+                    "competitors (array of {name, category, strengths: string[], weaknesses: string[]}), "
+                    "necessary_features (string[]), user_expectations (string[]), opportunities (string[]), "
+                    "verified_information (string[]), assumptions (string[]), recommendations (string[])."
+                ),
+                user_prompt=f"Analyze this software product idea thoroughly before any coding:\n{req.idea_prompt}",
+                credentials=req.credentials,
+                max_tokens=1800,
+            )
 
         research: ResearchDocument | None = None
         if llm_res:
@@ -151,11 +154,12 @@ class CentralOrchestrator:
             research = build_research_document(
                 req.idea_prompt,
                 req.title,
-                f"{assignment.provider.value}:{assignment.model_name}",
+                "studio_local:orchestra-research-synthesizer",
                 tokens,
             )
 
-        project.title = req.title or research.product_title
+        project.title = req.title or storefront.requested_name(req.idea_prompt) or research.product_title
+        research.product_title = project.title
         project.research = research
         project.status = "awaiting_approval"
 
@@ -174,6 +178,27 @@ class CentralOrchestrator:
         await self.store.sync_to_supabase_if_configured(project)
         return project
 
+    def refresh_legacy_storefront(self, project: ProjectRecord) -> ProjectRecord:
+        """Correct saved retail research when the original idea asks for a storefront."""
+        if (project.current_stage != Stage.RESEARCH or not project.research
+                or not storefront.is_clothing_shop(project.idea_prompt)):
+            return project
+        if any("shopping bag" in feature for feature in project.research.necessary_features):
+            return project
+        name = storefront.requested_name(project.idea_prompt)
+        if not name and project.title not in {"Ledger & Loom", "Retail Operations"}:
+            name = project.title
+        research = build_research_document(project.idea_prompt, name, "studio_local:orchestra-research-synthesizer", 0)
+        project = project.model_copy(deep=True)
+        project.title = research.product_title
+        project.research = research
+        # The original completion message described the superseded research draft.
+        for event in project.events:
+            if event.event_type == "research_completed":
+                event.message = f"Storefront research ready for '{project.title}'."
+                event.model_used = research.model_used
+        return project
+
     async def approve_research_and_plan(
         self,
         project_id: str,
@@ -183,26 +208,29 @@ class CentralOrchestrator:
         if not project or not project.research:
             raise ValueError("Project or research document not found")
 
+        project = self.refresh_legacy_storefront(project)
         project.research.approved = True
         project.current_stage = Stage.PLANNING
         assignment = self.router.select_model("planning_architecture", credentials)
 
         spec = build_product_specification(project.idea_prompt, project.research)
         # Try enriching spec summary/edge cases via live reasoning model if available
-        llm_res = await self.router.complete_json(
-            task_profile="planning_architecture",
-            system_prompt=(
-                "You are ORCHESTRA Product Planning Architect. Return JSON with keys: "
-                "navigation_model (string), architecture_summary (string), edge_cases (string[])."
-            ),
-            user_prompt=(
-                f"Product: {project.title}\n"
-                f"Idea: {project.idea_prompt}\n"
-                f"Necessary features: {project.research.necessary_features}"
-            ),
-            credentials=credentials,
-            max_tokens=900,
-        )
+        llm_res = None
+        if not storefront.is_clothing_shop(project.idea_prompt):
+            llm_res = await self.router.complete_json(
+                task_profile="planning_architecture",
+                system_prompt=(
+                    "You are ORCHESTRA Product Planning Architect. Return JSON with keys: "
+                    "navigation_model (string), architecture_summary (string), edge_cases (string[])."
+                ),
+                user_prompt=(
+                    f"Product: {project.title}\n"
+                    f"Idea: {project.idea_prompt}\n"
+                    f"Necessary features: {project.research.necessary_features}"
+                ),
+                credentials=credentials,
+                max_tokens=900,
+            )
         if llm_res:
             parsed = safe_parse_json(llm_res.content)
             if parsed:

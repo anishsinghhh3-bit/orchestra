@@ -4,6 +4,7 @@ import json
 import re
 from typing import Any
 
+from engine import storefront
 from models.schemas import (
     CompetitorInsight,
     DatabaseTableSpec,
@@ -24,8 +25,11 @@ from models.schemas import (
 
 def _infer_domain_profile(idea_prompt: str, custom_title: str | None = None) -> dict[str, Any]:
     text = idea_prompt.lower()
+    custom_title = custom_title or storefront.requested_name(idea_prompt)
+    if storefront.is_clothing_shop(idea_prompt):
+        return storefront.profile(custom_title or "Clothing Store")
     if any(k in text for k in ["inventory", "order", "sales", "shop", "store", "retail", "commerce", "merchant"]):
-        title = custom_title or "Ledger & Loom"
+        title = custom_title or "Retail Operations"
         return {
             "domain_type": "retail_operations",
             "title": title,
@@ -125,7 +129,7 @@ def _infer_domain_profile(idea_prompt: str, custom_title: str | None = None) -> 
         }
 
     if any(k in text for k in ["clinic", "patient", "health", "doctor", "medical", "appointment", "therapy"]):
-        title = custom_title or "Cadence Care"
+        title = custom_title or "Clinic Workspace"
         return {
             "domain_type": "healthcare_scheduling",
             "title": title,
@@ -317,6 +321,8 @@ def _clean_title(text: str, max_len: int = 58) -> str:
 
 def build_product_specification(idea_prompt: str, research: ResearchDocument) -> ProductSpecification:
     p = _infer_domain_profile(idea_prompt, research.product_title)
+    if p["domain_type"] == "clothing_storefront":
+        return storefront.specification(research, p)
     core = [
         FeatureItem(
             id=f"CORE-{i+1}",
@@ -420,6 +426,7 @@ def build_product_specification(idea_prompt: str, research: ResearchDocument) ->
 
 def build_design_directions(research: ResearchDocument) -> list[DesignDirection]:
     title = research.product_title
+    shop = any("shopping bag" in feature for feature in research.necessary_features)
     return [
         DesignDirection(
             id="minimal-editorial",
@@ -439,8 +446,8 @@ def build_design_directions(research: ResearchDocument) -> list[DesignDirection]
             border_radius="6px",
             density="editorial",
             surface_treatment="Flat hairline 1px borders, zero drop shadows, crisp tonal contrast",
-            sample_headline=f"{title}, distilled to essentials.",
-            sample_subcopy="Clarity through restraint. Every metric, record, and action earns its place.",
+            sample_headline=f"Shop {title}" if shop else f"{title}, distilled to essentials.",
+            sample_subcopy="A collection with room for each piece to stand out." if shop else "Clarity through restraint. Every metric, record, and action earns its place.",
         ),
         DesignDirection(
             id="modern-sophisticated",
@@ -460,8 +467,8 @@ def build_design_directions(research: ResearchDocument) -> list[DesignDirection]
             border_radius="12px",
             density="balanced",
             surface_treatment="Soft 1px borders with whisper-quiet surface layering and tactile hover states",
-            sample_headline=f"Operate {title} with precision.",
-            sample_subcopy="Thoughtful proportions and structured hierarchy built for daily focus.",
+            sample_headline=f"Explore {title}" if shop else f"Operate {title} with precision.",
+            sample_subcopy="Soft surfaces and a clear path from browsing to checkout." if shop else "Thoughtful proportions and structured hierarchy built for daily focus.",
         ),
         DesignDirection(
             id="dense-functional",
@@ -481,8 +488,8 @@ def build_design_directions(research: ResearchDocument) -> list[DesignDirection]
             border_radius="2px",
             density="dense",
             surface_treatment="Crisp technical grid lines, tabular numeric alignment, zero decorative clutter",
-            sample_headline=f"{title} Operational Ledger",
-            sample_subcopy="Maximum signal per pixel for power operators and high-throughput workflows.",
+            sample_headline=f"{title} Collection" if shop else f"{title} Operational Ledger",
+            sample_subcopy="A compact catalogue for finding a piece and picking a size quickly." if shop else "Maximum signal per pixel for power operators and high-throughput workflows.",
         ),
     ]
 
@@ -1024,7 +1031,7 @@ export default function RootLayout({{ children }}: {{ children: React.ReactNode 
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
 """
 
-    return [
+    files = [
         GeneratedFile(path="postcss.config.mjs", language="javascript", department=Department.RELEASE, content='export default { plugins: { "@tailwindcss/postcss": {} } };\n'),
         GeneratedFile(path="playwright.config.ts", language="typescript", department=Department.QA, content='''import { defineConfig } from "@playwright/test";
 
@@ -1057,3 +1064,6 @@ export default defineConfig({
         GeneratedFile(path="README.md", language="markdown", department=Department.RELEASE, content=readme_md),
         GeneratedFile(path="CLAUDE.md", language="markdown", department=Department.RELEASE, content=claude_md),
     ]
+    if preview.domain_type == "clothing_storefront":
+        return storefront.export_files(files, preview)
+    return files

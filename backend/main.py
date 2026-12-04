@@ -121,7 +121,7 @@ def health_check():
 
 @app.get("/api/projects", response_model=list[ProjectRecord])
 def list_projects(user_id: str | None = None):
-    return store.list_projects(user_id=owner_id())
+    return [orchestrator.refresh_legacy_storefront(project) for project in store.list_projects(user_id=owner_id())]
 
 
 @app.get("/api/projects/{project_id}", response_model=ProjectRecord)
@@ -130,7 +130,7 @@ def get_project(project_id: str):
     project = store.get_project(project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
-    return project
+    return orchestrator.refresh_legacy_storefront(project)
 
 
 @app.delete("/api/projects/{project_id}")

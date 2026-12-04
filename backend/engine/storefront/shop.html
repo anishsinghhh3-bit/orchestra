@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://images.unsplash.com; connect-src 'self'; base-uri 'none'; form-action 'none'"><title>@@BRAND@@ — Collection</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:@@BACKGROUND@@;color:@@FOREGROUND@@;font:16px/1.45 Arial,sans-serif}header,main{max-width:1240px;margin:auto;padding:0 clamp(16px,4vw,60px)}header{min-height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d5d3ca;gap:12px}header strong{overflow-wrap:anywhere;font-size:clamp(24px,4vw,42px);letter-spacing:-.06em}nav{display:flex;gap:20px}a{color:inherit}h1{font:normal clamp(44px,8vw,104px)/.98 Georgia,serif;letter-spacing:-.055em;margin:48px 0 30px}h2{font:normal 32px/1.1 Georgia,serif;margin:26px 0 18px}h3{font-size:20px;margin:12px 0 3px}p{margin:4px 0 14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,3vw,30px)}article img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#e8e6df;border-radius:@@RADIUS@@}button,select,input,textarea{font:inherit;padding:10px 12px;border:1px solid #aaa;background:white;border-radius:@@RADIUS@@}button{background:@@FOREGROUND@@;color:@@BACKGROUND@@;cursor:pointer;border-color:transparent}button:disabled{opacity:.55}article div,.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.line{justify-content:space-between;border-bottom:1px solid #ddd;padding:12px 0}.line span{flex:1}.line button{min-width:42px}#bag{margin:44px 0 64px;border-top:1px solid #999}form{max-width:450px}form input,form textarea{width:100%;min-width:0}form label{display:grid;gap:4px;margin-bottom:12px}.notice{color:#475347}#receipt{background:#f1f2ea;padding:18px;overflow-wrap:anywhere}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #457bb8;outline-offset:2px}@media(max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}article img{aspect-ratio:5/4}header{min-height:60px}h1{margin-top:32px}}
+</style></head><body>
+<header><strong>@@BRAND@@</strong><nav aria-label="Shop"><a href="#collection">Collection</a><a href="#bag">Bag (<span id="count">0</span>)</a></nav></header>
+<main><section id="collection"><h1>The collection</h1><div id="products" class="grid"></div></section>
+<p id="notice" class="notice" role="status"></p>
+<section id="bag"><h2>Shopping bag</h2><div id="lines"></div><p id="total"></p><button id="checkout" hidden>Checkout</button>
+<form id="form" hidden><h2>Checkout</h2><p id="mode"></p><div id="delivery" hidden><label>Recipient<input name="recipient" maxlength="100" autocomplete="name"></label><label>Delivery address<textarea name="address" maxlength="500" autocomplete="street-address"></textarea></label></div><button id="place" type="submit">Place demo order</button></form>
+<p id="receipt" role="status" hidden></p></section></main>
+<script>
+const products = @@CATALOG@@;
+const preview=@@PREVIEW@@;
+const get = id => document.getElementById(id);
+const currency = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
+const money = cents => currency.format(cents / 100);
+const storageKey = "storefront:v1:" + document.title;
+let bag = [];
+let receipt = "";
+let requestId = "";
+let live = false;
+let busy = false;
+
+function productFor(id) {
+  return products.find(product => product.id === id);
+}
+
+function read() {
+  if (preview) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    if (Array.isArray(saved.bag)) {
+      bag = saved.bag.filter(item => item && productFor(item.id)?.sizes.includes(item.size)
+        && Number.isInteger(item.qty) && item.qty > 0 && item.qty <= 20);
+    }
+    if (typeof saved.receipt === "string") receipt = saved.receipt;
+    if (typeof saved.requestId === "string") requestId = saved.requestId;
+  } catch {
+    // A damaged or unavailable storage entry should leave a usable bag.
+  }
+}
+
+function save() {
+  if (preview) return;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({bag, receipt, requestId}));
+  } catch {
+    // Checkout can continue even when saving the bag between visits is unavailable.
+  }
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function action(text, label, onClick) {
+  const button = element("button", text);
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  button.onclick = onClick;
+  return button;
+}
+
+function changeQuantity(id, size, delta) {
+  if (busy) return;
+  requestId = "";
+  let row = bag.find(item => item.id === id && item.size === size);
+  if (!row) {
+    row = {id, size, qty: 0};
+    bag.push(row);
+  }
+  row.qty = Math.min(20, row.qty + delta);
+  bag = bag.filter(item => item.qty > 0);
+  receipt = "";
+  save();
+  drawBag();
+}
+
+function drawBag() {
+  let total = 0;
+  get("lines").replaceChildren();
+  for (const item of bag) {
+    const product = productFor(item.id);
+    const line = element("div");
+    line.className = "line";
+    const label = product.name + " · " + item.size;
+    const lineTotal = item.qty * product.price;
+    total += lineTotal;
+    const decrease = action("−", "Decrease " + label, () => changeQuantity(item.id, item.size, -1));
+    const increase = action("+", "Increase " + label, () => changeQuantity(item.id, item.size, 1));
+    increase.disabled = item.qty === 20;
+    line.append(element("span", label), decrease, element("b", String(item.qty)), increase, element("b", money(lineTotal)));
+    get("lines").append(line);
+  }
+  get("count").textContent = bag.reduce((count, item) => count + item.qty, 0);
+  get("total").textContent = bag.length ? "Total " + money(total) : "Your bag is empty.";
+  if (!bag.length) get("form").hidden = true;
+  get("checkout").hidden = !bag.length || !get("form").hidden;
+  get("receipt").hidden = !receipt;
+  get("receipt").textContent = receipt;
+}
+
+for (const product of products) {
+  const card = element("article");
+  const image = element("img");
+  image.src = product.image;
+  image.alt = product.name;
+  image.loading = "lazy";
+  image.referrerPolicy = "no-referrer";
+  const sizes = element("select");
+  sizes.setAttribute("aria-label", "Size for " + product.name);
+  for (const size of product.sizes) sizes.append(new Option(size, size));
+  const add = action("Add to bag", "Add " + product.name + " to bag", () => {
+    changeQuantity(product.id, sizes.value, 1);
+    get("notice").textContent = product.name + " · " + sizes.value + " added to your bag.";
+  });
+  const controls = element("div");
+  controls.append(sizes, add);
+  card.append(image, element("h3", product.name), element("p", product.colour + " · " + money(product.price)), controls);
+  get("products").append(card);
+}
+
+get("checkout").onclick = async () => {
+  get("notice").textContent = "";
+  get("checkout").disabled = true;
+  try {
+    if (!preview) {
+      const response = await fetch("/api/orders", {cache: "no-store", signal: AbortSignal.timeout(15000)});
+      if (!response.ok) throw new Error("Checkout unavailable");
+      live = (await response.json()).live === true;
+    }
+    get("mode").textContent = live ? "Pay on delivery. Your order is sent to the store." : "Demo checkout. No payment or shipment.";
+    get("delivery").hidden = !live;
+    for (const field of get("delivery").querySelectorAll("input,textarea")) field.required = live;
+    get("place").textContent = live ? "Place order" : "Place demo order";
+    get("form").hidden = false;
+    drawBag();
+    const next = live ? get("form").elements.recipient : get("place");
+    next.focus();
+  } catch {
+    get("notice").textContent = "Checkout is unavailable. Your bag is saved.";
+  } finally {
+    get("checkout").disabled = false;
+  }
+};
+
+get("form").onsubmit = async event => {
+  event.preventDefault();
+  if (!bag.length || busy) return;
+  busy = true;
+  get("place").disabled = true;
+  try {
+    let reference;
+    if (live) {
+      requestId ||= crypto.randomUUID();
+      save();
+      const fields = new FormData(get("form"));
+      const response = await fetch("/api/orders", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id: requestId, items: bag, recipient: fields.get("recipient"), address: fields.get("address")}),
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error("Order unavailable");
+      reference = (await response.json()).reference;
+    } else {
+      reference = "DEMO-" + Array.from(crypto.getRandomValues(new Uint8Array(4)),
+        byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+    }
+    receipt = (live ? "Order confirmed: " : "Demo order confirmed: ") + reference;
+    bag = [];
+    requestId = "";
+    get("form").reset();
+    get("notice").textContent = "";
+    save();
+    drawBag();
+  } catch {
+    get("notice").textContent = "Could not confirm the order. Your bag is saved. Please retry.";
+  } finally {
+    busy = false;
+    get("place").disabled = false;
+  }
+};
+
+for (const link of document.querySelectorAll("nav a")) {
+  const section = get(link.getAttribute("href").slice(1));
+  link.addEventListener("click", event => {
+    if (!preview) return;
+    event.preventDefault();
+    section.scrollIntoView({block: "start"});
+  });
+}
+read();
+drawBag();
+</script></body></html>

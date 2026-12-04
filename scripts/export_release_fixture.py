@@ -16,9 +16,15 @@ def payload(response):
     response.raise_for_status()
     return response.json()
 
-project = payload(client.post("/api/projects", json={
-    "idea_prompt": "Manage inventory, track orders and understand weekly sales for a small clothing shop."
-}))
+prompts = {
+    "operations": "Manage inventory, track orders and understand weekly sales for a small clothing shop.",
+    "storefront": "Build me a e commerce store for clothing name orcs",
+}
+variant = sys.argv[1] if len(sys.argv) > 1 else "operations"
+project = payload(client.post("/api/projects", json={"idea_prompt": prompts[variant]}))
+if variant == "storefront":
+    assert project["title"] == "Orcs"
+    assert any("shopping bag" in feature for feature in project["research"]["necessary_features"])
 route = "/api/projects/" + project["id"]
 payload(client.post(route + "/plan"))
 design = payload(client.post(route + "/design"))
@@ -27,4 +33,6 @@ payload(client.post(route + "/build", json={"direction_id": direction}))
 archive = client.get(route + "/export")
 archive.raise_for_status()
 with zipfile.ZipFile(io.BytesIO(archive.content)) as bundle:
+    if variant == "storefront":
+        assert "<strong>Orcs</strong>" in bundle.read("public/shop.html").decode()
     bundle.extractall(Path(os.environ["RUNNER_TEMP"]) / "orchestra-example")

@@ -642,6 +642,7 @@ export function DeliveryStageView({
   onExport,
   onIterate,
 }: DeliveryViewProps) {
+  const shopHtml = project.files.find((file) => file.path === "public/shop.html")?.content;
   const defaultCodePath =
     project.files.find((f) => f.path === "src/app/page.tsx")?.path ||
     project.files[0]?.path ||
@@ -750,7 +751,11 @@ export function DeliveryStageView({
         </Tabs.List>
 
         <Tabs.Content value="preview" forceMount className="data-[state=inactive]:hidden">
-          {project.preview_spec && (
+          {shopHtml ? (
+            <iframe title={project.title + " storefront preview"} sandbox="allow-scripts allow-forms"
+              srcDoc={shopHtml.replace("preview=false;", "preview=true;")}
+              className="h-[min(75vh,780px)] min-h-96 w-full rounded-lg border border-[#E5E5E5]" />
+          ) : project.preview_spec && (
             <LiveAppPreview projectId={project.id} spec={project.preview_spec} />
           )}
         </Tabs.Content>

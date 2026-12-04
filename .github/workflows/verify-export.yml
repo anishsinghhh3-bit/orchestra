@@ -4,6 +4,9 @@ permissions:
   contents: read
 jobs:
   example:
+    strategy:
+      matrix:
+        app: [operations, storefront]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -17,7 +20,7 @@ jobs:
         with:
           node-version: "22"
       - run: pip install -r backend/requirements.txt
-      - run: python scripts/export_release_fixture.py
+      - run: python scripts/export_release_fixture.py ${{ matrix.app }}
       - name: Build and test the synthetic export on the disposable runner
         run: |
           cd "$RUNNER_TEMP/orchestra-example"

@@ -59,6 +59,7 @@ export default function OrchestraStudioPage() {
   const [preferredProvider, setPreferredProvider] = useState<string>("");
 
   const [ideaPrompt, setIdeaPrompt] = useState("");
+  const [projectName, setProjectName] = useState("");
   const [customerSupabaseUrl, setCustomerSupabaseUrl] = useState("");
   const [thinkingPhase, setThinkingPhase] = useState<Stage | "iterate" | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -111,11 +112,13 @@ export default function OrchestraStudioPage() {
     try {
       const created = await orchestraApi.createProject({
         idea_prompt: ideaPrompt.trim(),
+        title: projectName.trim() || undefined,
         customer_supabase_url: customerSupabaseUrl.trim() || undefined,
         preferred_provider: preferredProvider || undefined,
       });
       upsertProjectInList(created);
       setIdeaPrompt("");
+      setProjectName("");
       setCustomerSupabaseUrl("");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to start project");
@@ -456,8 +459,12 @@ export default function OrchestraStudioPage() {
 
               <form onSubmit={handleStartIdea} className="mt-8 space-y-4">
                 <div className="rounded-2xl border border-[#D4D4D4] bg-white p-4 transition-colors focus-within:border-[#0A0A0A]">
+                  <input aria-label="Project name" placeholder="Project name (optional)"
+                    maxLength={120} value={projectName} onChange={(e) => setProjectName(e.target.value)}
+                    className="mb-3 w-full border-b border-[#E5E5E5] pb-3 text-sm" />
                   <textarea
                     rows={4}
+                    maxLength={4000}
                     value={ideaPrompt}
                     onChange={(e) => setIdeaPrompt(e.target.value)}
                     placeholder="Describe the website or application you want to build..."

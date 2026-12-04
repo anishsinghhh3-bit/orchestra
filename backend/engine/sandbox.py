@@ -172,8 +172,10 @@ class IsolatedSandboxQA:
         rls_ok = all("enable row level security" in f.content.lower() for f in sql_files) if sql_files else False
 
         tsx_files = [f for f in updated_files if f.path.endswith(".tsx")]
-        has_responsive = any(re.search(r"\b(sm:|md:|lg:)", f.content) for f in tsx_files)
-        has_semantic_landmarks = any("<main" in f.content or "<nav" in f.content for f in tsx_files)
+        html_files = [f for f in updated_files if f.path.endswith(".html")]
+        has_responsive = (any(re.search(r"\b(sm:|md:|lg:)", f.content) for f in tsx_files)
+                          or any("@media" in f.content for f in html_files))
+        has_semantic_landmarks = any("<main" in f.content or "<nav" in f.content for f in tsx_files + html_files)
         has_tests = any("vitest" in f.path or ".test." in f.path or ".spec." in f.path for f in updated_files)
         has_api_error_handling = any("try" in f.content and "NextResponse.json" in f.content for f in updated_files if f.path.endswith(".ts"))
         has_unsafe_sinks = any(v.rule == "security.no_unsafe_sinks" for v in violations)
@@ -188,8 +190,8 @@ class IsolatedSandboxQA:
         functional_checks = [check("FUNC-02", "functional", "API error handler present",
                                    has_api_error_handling, "Looks for try and JSON responses in TypeScript files.")]
         visual_checks = []
-        responsive_checks = [check("RESP-01", "responsive", "Responsive classes present",
-                                   has_responsive, "Looks for responsive Tailwind prefixes in TSX files.")]
+        responsive_checks = [check("RESP-01", "responsive", "Responsive styles present",
+                                   has_responsive, "Looks for responsive Tailwind classes or CSS media queries.")]
         engineering_security_checks = [
             check("ENG-01", "engineering_security", "Known unsafe DOM patterns absent", not has_unsafe_sinks,
                   f"Scanned {len(updated_files)} source files for the configured patterns."),

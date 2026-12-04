@@ -158,3 +158,39 @@ def test_full_six_stage_workflow_and_iteration():
     # Verify deleting cleans up both record and sandbox directory
     del_res = client.delete(f"/api/projects/{pid}")
     assert del_res.status_code == 200
+
+def test_saved_clothing_storefront_research_is_corrected(tmp_path, monkeypatch):
+    import main
+    from engine.orchestrator import CentralOrchestrator
+    from store import ProjectStore
+    from models.schemas import ProjectRecord
+
+    store = ProjectStore(tmp_path / "data")
+    orchestrator = CentralOrchestrator(store, tmp_path / "sandbox")
+    monkeypatch.setattr(main, "store", store)
+    monkeypatch.setattr(main, "orchestrator", orchestrator)
+    prompt = "Build me a e commerce store for clothing name orcs"
+    created = client.post("/api/projects", json={"idea_prompt": prompt}).json()
+    assert created["title"] == "Orcs"
+    legacy = ProjectRecord.model_validate(created)
+    legacy.title = legacy.research.product_title = "Ledger & Loom"
+    legacy.research.necessary_features = ["Inventory and stock operations"]
+    store.save_project(legacy)
+    assert client.get("/api/projects").json()[0]["title"] == "Orcs"
+    route = "/api/projects/" + legacy.id
+    assert client.get(route).json()["research"]["product_title"] == "Orcs"
+    planned = client.post(route + "/plan").json()
+    assert planned["title"] == "Orcs"
+    assert planned["specification"]["user_journeys"][0]["actor"] == "Shopper"
+    assert store.get_project(legacy.id).title == "Orcs"
+
+
+def test_storefront_naming_and_inventory_intent():
+    from engine.storefront import is_clothing_shop, requested_name
+
+    assert requested_name("orc clothing e commerce store") == "Orc"
+    assert requested_name('Build an apparel shop called "ORC & CO" with checkout') == "ORC & CO"
+    assert is_clothing_shop("A clothing shop with jacket sizes and checkout")
+    inventory = "Track inventory and sales for a small clothing shop"
+    assert not is_clothing_shop(inventory)
+    assert requested_name(inventory) is None
