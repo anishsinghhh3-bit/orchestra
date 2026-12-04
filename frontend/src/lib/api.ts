@@ -1,4 +1,4 @@
-import { ProductSpecification, ProjectRecord, ProviderHealth } from "./types";
+import { ProductSpecification, ProjectRecord, ProviderHealth, StorefrontProductEdit } from "./types";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_ORCHESTRA_API_URL || "http://127.0.0.1:8000";
@@ -28,19 +28,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
     if (!res.ok) {
-      const text = await res.text();
-      let detail = text;
+      let detail: string | undefined;
       try {
-        const parsed = JSON.parse(text);
-        if (parsed?.detail) {
-          detail =
-            typeof parsed.detail === "string"
-              ? parsed.detail
-              : JSON.stringify(parsed.detail);
-        }
+        const body: {detail?: string | {msg?: string}[]} = await res.json();
+        if (typeof body?.detail === "string") detail = body.detail;
+        if (Array.isArray(body?.detail)) detail = body.detail.map(item => item.msg).filter(Boolean).join(". ");
       } catch {
-        // use raw text
+        // Some gateway responses have no JSON body.
       }
+      if (res.status === 429) {
+        const seconds = res.headers.get("Retry-After");
+        throw new Error(seconds ? `Too many requests. Try again in about ${seconds} seconds.` : "Too many requests. Try again in a minute.");
+      }
+      if (res.status >= 500 && !detail) detail = "The studio is temporarily unavailable. Please retry.";
       throw new Error(detail || `Request failed with ${res.status}`);
     }
     return (await res.json()) as T;
@@ -48,6 +48,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (err instanceof DOMException && err.name === "AbortError") {
       throw new Error("Studio request timed out. Please retry.");
     }
+    if (err instanceof TypeError) throw new Error("Could not reach Orchestra. Check your connection and try again.");
     throw err;
   } finally {
     clearTimeout(timer);
@@ -61,6 +62,7 @@ export const orchestraApi = {
   deleteProject: (id: string) =>
     request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),
   createProject: (payload: {
+    request_id?: string;
     idea_prompt: string;
     title?: string;
     customer_supabase_url?: string;
@@ -69,6 +71,7 @@ export const orchestraApi = {
     request<ProjectRecord>("/api/projects", {
       method: "POST",
       body: JSON.stringify({
+        request_id: payload.request_id,
         idea_prompt: payload.idea_prompt,
         title: payload.title || undefined,
         customer_supabase_url: payload.customer_supabase_url || undefined,
@@ -96,19 +99,31 @@ export const orchestraApi = {
           : undefined,
       }),
     }),
+  updateStorefront: (id: string, version: number, products: StorefrontProductEdit[]) =>
+    request<ProjectRecord>(`/api/projects/${id}/storefront`, {
+      method: "PUT",
+      body: JSON.stringify({ version, products }),
+    }),
   iterateProject: (id: string, instruction: string) =>
     request<ProjectRecord>(`/api/projects/${id}/iterate`, {
       method: "POST",
       body: JSON.stringify({ instruction }),
     }),
   async downloadZip(id: string) {
-    const response = await fetch(this.exportZipUrl(id), { headers: workspaceHeaders() });
+    const response = await fetch(this.exportZipUrl(id), {
+      headers: workspaceHeaders(),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
     if (!response.ok) throw new Error("Could not download the project. Please retry.");
+    const disposition = response.headers.get("Content-Disposition");
+    const filename = disposition?.match(/filename="([a-z0-9-]+\.zip)"/i)?.[1];
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement("a");
     link.href = url;
-    link.download = `orchestra-${id}.zip`;
+    link.download = filename || `orchestra-${id}.zip`;
+    document.body.appendChild(link);
     link.click();
+    link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   },
   exportZipUrl: (id: string) => `${API_BASE}/api/projects/${id}/export`,

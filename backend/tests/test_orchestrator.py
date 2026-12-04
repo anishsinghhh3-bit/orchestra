@@ -194,3 +194,30 @@ def test_storefront_naming_and_inventory_intent():
     inventory = "Track inventory and sales for a small clothing shop"
     assert not is_clothing_shop(inventory)
     assert requested_name(inventory) is None
+
+
+def test_retrying_creation_and_reopening_a_saved_plan(tmp_path, monkeypatch):
+    import main
+    from engine.orchestrator import CentralOrchestrator
+    from store import ProjectStore
+    from uuid import uuid4
+
+    store = ProjectStore(tmp_path / "data")
+    monkeypatch.setattr(main, "store", store)
+    monkeypatch.setattr(main, "orchestrator", CentralOrchestrator(store, tmp_path / "sandbox"))
+    data = {"request_id": str(uuid4()), "title": "Library", "idea_prompt": "Manage inventory and orders in a small library."}
+    first = client.post("/api/projects", json=data)
+    second = client.post("/api/projects", json=data)
+    assert first.status_code == second.status_code == 200
+    route = f"/api/projects/{first.json()['id']}"
+    assert second.json()["id"] == first.json()["id"]
+    assert len(client.get("/api/projects").json()) == 1
+    draft = client.post(route + "/plan").json()["specification"]
+    draft["architecture_summary"] = "Save an audit record for each update."
+    assert client.put(route + "/plan", json={"specification": draft}).status_code == 200
+    assert client.put(route + "/plan", json={"specification": draft}).status_code == 409
+    retried = client.post(route + "/plan").json()
+    assert retried["specification"]["architecture_summary"] == "Save an audit record for each update."
+    assert client.post(route + "/design").json()["current_stage"] == "design"
+    assert client.post(route + "/plan").json()["current_stage"] == "design"
+    assert client.put(route + "/plan", json={"specification": draft}).status_code == 409

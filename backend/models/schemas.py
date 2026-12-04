@@ -4,6 +4,7 @@ import ipaddress
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Literal
+from uuid import UUID
 from urllib.parse import urlparse
 from pydantic import BaseModel, Field, field_validator
 
@@ -72,6 +73,7 @@ class ProviderCredentials(BaseModel):
 
 
 class ProjectCreateRequest(BaseModel):
+    request_id: UUID | None = None
     idea_prompt: str = Field(..., min_length=8, max_length=4000)
     title: str | None = Field(default=None, max_length=120)
     customer_supabase_url: str | None = Field(default=None, max_length=256)
@@ -264,6 +266,36 @@ class QAReport(BaseModel):
     sandbox_verified: bool = True
 
 
+class StorefrontProductEdit(BaseModel):
+    id: str = Field(min_length=1, max_length=60)
+    name: str = Field(min_length=1, max_length=80)
+    price: int = Field(gt=0, le=10_000_000)
+    sizes: list[str] = Field(min_length=1, max_length=12)
+
+    @field_validator("name")
+    @classmethod
+    def clean_product_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a product name")
+        return value
+
+    @field_validator("sizes")
+    @classmethod
+    def clean_sizes(cls, sizes: list[str]) -> list[str]:
+        labels = [size.strip() for size in sizes]
+        if any(not label or len(label) > 12 for label in labels):
+            raise ValueError("Each size must contain 1–12 characters")
+        if len(set(label.casefold() for label in labels)) != len(labels):
+            raise ValueError("Use each size only once")
+        return labels
+
+
+class StorefrontUpdateRequest(BaseModel):
+    version: int = Field(ge=1)
+    products: list[StorefrontProductEdit] = Field(min_length=1, max_length=12)
+
+
 class PreviewAppSpec(BaseModel):
     app_name: str
     tagline: str
@@ -276,6 +308,7 @@ class PreviewAppSpec(BaseModel):
     secondary_items: list[dict[str, str]]
     quick_action_label: str
     design_tokens: dict[str, str]
+    storefront_products: list[StorefrontProductEdit] | None = None
 
 
 class AgentEvent(BaseModel):

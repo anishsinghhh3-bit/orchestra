@@ -65,10 +65,21 @@ def specification(research, p):
         edge_cases=["Empty shopping bag", "Unavailable size or invalid quantity", "Duplicate checkout submission", "Order service unavailable"])
 
 
-def document(brand, tokens, preview):
+def sample_catalog():
+    return json.loads((ROOT / "catalog.json").read_text(encoding="utf8"))
+
+
+def storefront_catalog(products):
+    samples = sample_catalog()
+    if products is None:
+        return samples
+    edits = {product.id: product.model_dump() for product in products}
+    return [{**sample, **edits.get(sample["id"], {})} for sample in samples]
+
+
+def document(brand, tokens, preview, catalog):
     template = (ROOT / "shop.html").read_text(encoding="utf8")
-    data = json.loads((ROOT / "catalog.json").read_text(encoding="utf8"))
-    fields = {"BRAND":html.escape(brand),"CATALOG":json.dumps(data).replace("<",r"\u003c"),
+    fields = {"BRAND":html.escape(brand),"CATALOG":json.dumps(catalog).replace("<",r"\u003c"),
               "PREVIEW":"true" if preview else "false"}
     for key, fallback in [("background","#fff"),("foreground","#171717"),("radius","6px")]:
         value=tokens.get(key,"")
@@ -81,10 +92,11 @@ def export_files(files, preview):
     out = [f for f in files if f.path in keep]
     def add(path, content, language, dept):
         out.append(GeneratedFile(path=path,content=content,language=language,department=dept))
-    add("public/shop.html",document(preview.app_name,preview.design_tokens,False),"html",Department.FRONTEND)
+    catalog = storefront_catalog(preview.storefront_products)
+    add("public/shop.html", document(preview.app_name, preview.design_tokens, False, catalog), "html", Department.FRONTEND)
+    add("src/catalog.json", json.dumps(catalog, indent=2), "json", Department.FRONTEND)
     add("src/app/page.tsx",'import { redirect } from "next/navigation";\nexport default function Home(){ redirect("/shop.html"); }\n',"tsx",Department.FRONTEND)
     for src,dest,lang,dept in [
-        ("catalog.json","src/catalog.json","json",Department.FRONTEND),
         ("orders.ts","src/app/api/orders/route.ts","typescript",Department.BACKEND),
         ("schema.sql","supabase/migrations/001_shop_orders.sql","sql",Department.SECURITY),
         ("shop.spec.ts","tests/e2e.spec.ts","typescript",Department.QA),

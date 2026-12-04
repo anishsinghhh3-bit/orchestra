@@ -13,25 +13,30 @@ import {
   FolderTree,
   History,
   Layers,
+  Package,
   Pencil,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { StorefrontEditor } from "./StorefrontEditor";
 import { LiveAppPreview } from "./LiveAppPreview";
 import {
   ProductSpecification,
   ProjectRecord,
+  StorefrontProductEdit,
 } from "@/lib/types";
 
 interface ResearchViewProps {
   project: ProjectRecord;
   busy: boolean;
+  readOnly?: boolean;
   onApproveResearch: () => void;
 }
 
 export function ResearchStageView({
   project,
   busy,
+  readOnly = false,
   onApproveResearch,
 }: ResearchViewProps) {
   const r = project.research;
@@ -51,15 +56,22 @@ export function ResearchStageView({
             {r.summary}
           </p>
         </div>
-        <button
+        {!readOnly && (
+          <button
           type="button"
           disabled={busy}
           onClick={onApproveResearch}
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           Approve Research &amp; Draft Plan <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+          </button>
+        )}
       </div>
+
+      <section className="rounded-xl border border-emerald-200 bg-emerald-50/50 px-4 py-3">
+        <h3 className="text-xs font-semibold text-emerald-950">Your brief</h3>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-neutral-800">{project.idea_prompt}</p>
+      </section>
 
       {/* Users & Pain Points */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -96,7 +108,7 @@ export function ResearchStageView({
       <section className="rounded-xl border border-[#E5E5E5] bg-white p-6">
         <div className="flex items-center justify-between">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]">
-            Market &amp; Competitor Landscape
+            Market &amp; Competitor Notes
           </h3>
           <span className="font-mono text-[11px] text-[#666666]">{r.model_used}</span>
         </div>
@@ -211,6 +223,7 @@ export function ResearchStageView({
 interface PlanningViewProps {
   project: ProjectRecord;
   busy: boolean;
+  readOnly?: boolean;
   onUpdatePlan: (spec: ProductSpecification) => Promise<boolean>;
   onApprovePlan: () => void;
 }
@@ -218,6 +231,7 @@ interface PlanningViewProps {
 export function PlanningStageView({
   project,
   busy,
+  readOnly = false,
   onUpdatePlan,
   onApprovePlan,
 }: PlanningViewProps) {
@@ -267,7 +281,8 @@ export function PlanningStageView({
             Review features, user journeys, database schema, roles, and edge cases before Design Intelligence.
           </p>
         </div>
-        <div className="flex items-center gap-2.5">
+        {!readOnly && (
+          <div className="flex items-center gap-2.5">
           <button
             type="button"
             disabled={busy || saving}
@@ -289,7 +304,8 @@ export function PlanningStageView({
           >
             Approve Plan &amp; Explore Design <ArrowRight className="h-3.5 w-3.5" />
           </button>
-        </div>
+          </div>
+        )}
       </div>
 
       {editing && (
@@ -487,12 +503,14 @@ export function PlanningStageView({
 interface DesignViewProps {
   project: ProjectRecord;
   busy: boolean;
+  readOnly?: boolean;
   onBuildWithDirection: (directionId: string) => void;
 }
 
 export function DesignStageView({
   project,
   busy,
+  readOnly = false,
   onBuildWithDirection,
 }: DesignViewProps) {
   const bundle = project.design_bundle;
@@ -519,17 +537,19 @@ export function DesignStageView({
             Select Visual Direction &amp; Lock Design Constitution
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-[#555555]">
-            Choose one of three original visual directions. ORCHESTRA will lock a 10-pillar Design Constitution, run three independent design reviews, and engineer the application.
+            Compare the three directions. The one you approve sets the typography, colors, spacing, and layout for the starter.
           </p>
         </div>
-        <button
+        {!readOnly && (
+          <button
           type="button"
           disabled={busy}
           onClick={() => onBuildWithDirection(selectedId)}
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40"
         >
           Lock Constitution &amp; Build App <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
@@ -540,6 +560,8 @@ export function DesignStageView({
               key={dir.id}
               type="button"
               onClick={() => setSelectedId(dir.id)}
+              aria-pressed={active}
+              disabled={readOnly || busy}
               className={`group flex flex-col justify-between rounded-xl border p-6 text-left transition-all ${
                 active
                   ? "border-[#0A0A0A] bg-[#FAFAFA] ring-1 ring-[#0A0A0A]"
@@ -632,17 +654,22 @@ export function DesignStageView({
 interface DeliveryViewProps {
   project: ProjectRecord;
   busy: boolean;
+  exporting: boolean;
   onExport: () => void;
-  onIterate: (instruction: string) => Promise<void>;
+  onIterate: (instruction: string) => Promise<boolean>;
+  onSaveProducts: (products: StorefrontProductEdit[]) => Promise<boolean>;
 }
 
 export function DeliveryStageView({
   project,
   busy,
+  exporting,
   onExport,
   onIterate,
+  onSaveProducts,
 }: DeliveryViewProps) {
   const shopHtml = project.files.find((file) => file.path === "public/shop.html")?.content;
+  const catalog = shopHtml && project.files.find((file) => file.path === "src/catalog.json")?.content;
   const defaultCodePath =
     project.files.find((f) => f.path === "src/app/page.tsx")?.path ||
     project.files[0]?.path ||
@@ -650,6 +677,7 @@ export function DeliveryStageView({
   const [selectedPath, setSelectedPath] = useState(defaultCodePath);
   const [copied, setCopied] = useState(false);
   const [iterInput, setIterInput] = useState("");
+  const [previewWidth, setPreviewWidth] = useState<"full" | "mobile">("full");
 
   useEffect(() => {
     setSelectedPath(
@@ -690,8 +718,7 @@ export function DeliveryStageView({
   async function handleIterateSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!iterInput.trim() || busy) return;
-    await onIterate(iterInput.trim());
-    setIterInput("");
+    if (await onIterate(iterInput.trim())) setIterInput("");
   }
 
   return (
@@ -701,7 +728,7 @@ export function DeliveryStageView({
         <div>
           <div className="flex items-center gap-2">
             <span className="rounded bg-[#0A0A0A] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
-              Stage 06 · Delivered v{project.version}
+              Starter ready · v{project.version}
             </span>
             {qa && (
               <span className="rounded border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[10px] font-mono text-[#333333]">
@@ -720,17 +747,34 @@ export function DeliveryStageView({
         <button
           type="button"
           onClick={onExport}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white hover:opacity-90"
+          disabled={busy || !project.files.length}
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
         >
-          <Download className="h-3.5 w-3.5" /> Export Source (.zip)
+          <Download className="h-3.5 w-3.5" /> {exporting ? "Preparing ZIP…" : "Export Source (.zip)"}
         </button>
       </div>
+
+      <details open={!shopHtml} className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950">
+        <summary className="cursor-pointer font-medium">What’s included in this build</summary>
+        <dl className="mt-3 space-y-3 leading-relaxed">
+          <div><dt className="font-semibold">Available now</dt><dd>
+            {shopHtml ? "Browse the collection, select sizes, edit the bag, and complete demo checkout." :
+              "Explore the sample workspace and its record interactions. The export includes starter source and a database migration."}
+          </dd></div>
+          <div><dt className="font-semibold">Before publishing</dt><dd>
+            {shopHtml ? "Add your products and connect order fulfilment. Demo checkout takes no payment." :
+              "Your requested features still need implementation wherever they go beyond the sample workspace. Connect your production data and test the customer workflows."}
+          </dd></div>
+          <div><dt className="font-semibold">Your original request</dt><dd className="whitespace-pre-wrap break-words">{project.idea_prompt}</dd></div>
+        </dl>
+      </details>
 
       {/* Main Delivery Tabs */}
       <Tabs.Root defaultValue="preview" className="space-y-5">
         <Tabs.List className="flex flex-wrap gap-1 border-b border-[#E5E5E5] pb-3">
           {[
-            { value: "preview", label: "Design Preview", icon: Sparkles },
+            { value: "preview", label: "Preview", icon: Sparkles },
+            ...(catalog ? [{ value: "products", label: "Products", icon: Package }] : []),
             { value: "code", label: `Source Code (${project.files.length})`, icon: Code2 },
             { value: "qa", label: "QA & Engineering", icon: ShieldCheck },
             { value: "constitution", label: "Design Constitution", icon: Layers },
@@ -752,13 +796,33 @@ export function DeliveryStageView({
 
         <Tabs.Content value="preview" forceMount className="data-[state=inactive]:hidden">
           {shopHtml ? (
-            <iframe title={project.title + " storefront preview"} sandbox="allow-scripts allow-forms"
-              srcDoc={shopHtml.replace("preview=false;", "preview=true;")}
-              className="h-[min(75vh,780px)] min-h-96 w-full rounded-lg border border-[#E5E5E5]" />
+            <div className="rounded-xl border bg-neutral-50 p-2 sm:p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-neutral-700">Interactive demo</p>
+                <div className="flex gap-1" role="group" aria-label="Preview width">
+                  {(["full", "mobile"] as const).map(width => (
+                    <button key={width} type="button" aria-pressed={previewWidth === width}
+                      className="rounded-md border px-2 py-1 text-xs aria-pressed:bg-neutral-900 aria-pressed:text-white"
+                      onClick={() => setPreviewWidth(width)}>
+                      {width === "full" ? "Full width" : "Mobile"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <iframe title={project.title + " storefront preview"} sandbox="allow-scripts allow-forms"
+                srcDoc={shopHtml.replace("preview=false;", "preview=true;")}
+                className={`mx-auto block h-[min(75vh,780px)] min-h-96 w-full rounded-lg border border-[#E5E5E5] bg-white ${previewWidth === "mobile" ? "max-w-[390px]" : ""}`} />
+            </div>
           ) : project.preview_spec && (
             <LiveAppPreview projectId={project.id} spec={project.preview_spec} />
           )}
         </Tabs.Content>
+
+        {catalog && (
+          <Tabs.Content value="products" forceMount className="data-[state=inactive]:hidden">
+            <StorefrontEditor catalog={catalog} busy={busy} onSave={onSaveProducts} />
+          </Tabs.Content>
+        )}
 
         <Tabs.Content value="code">
           <div className="grid grid-cols-1 overflow-hidden rounded-xl border border-[#E5E5E5] bg-white lg:grid-cols-4">
@@ -915,7 +979,7 @@ export function DeliveryStageView({
               {project.design_bundle?.reviews && (
                 <section className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-6">
                   <h4 className="text-xs font-semibold uppercase tracking-wider">
-                    Controlled Multi-Model Independent Reviews
+                    Design Review Notes
                   </h4>
                   <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
                     {project.design_bundle.reviews.map((rev) => (
@@ -938,13 +1002,16 @@ export function DeliveryStageView({
             className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-5"
           >
             <h4 className="text-xs font-semibold uppercase tracking-wider">
-              Continue Development (Iterate on v{project.version})
+              Request a change to v{project.version}
             </h4>
             <p className="mt-1 text-xs text-[#666666]">
-              Save a revision note and regenerate the starter files with the updated preview data.
+              Record what you want to change so it stays with the export and version history. Implement the request in the source before publishing.
             </p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <input
+                aria-label="Change request"
+                maxLength={2000}
+                disabled={busy}
                 value={iterInput}
                 onChange={(e) => setIterInput(e.target.value)}
                 placeholder="e.g., Add CSV export button and weekly margin breakdown alert..."
@@ -955,7 +1022,7 @@ export function DeliveryStageView({
                 disabled={busy || !iterInput.trim()}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white disabled:opacity-40"
               >
-                Apply Revision
+                Save change request
               </button>
             </div>
           </form>

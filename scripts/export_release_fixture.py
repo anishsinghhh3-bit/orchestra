@@ -1,5 +1,6 @@
 """Create a synthetic export for the isolated release test."""
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -29,10 +30,20 @@ route = "/api/projects/" + project["id"]
 payload(client.post(route + "/plan"))
 design = payload(client.post(route + "/design"))
 direction = design["design_bundle"]["directions"][0]["id"]
-payload(client.post(route + "/build", json={"direction_id": direction}))
+built = payload(client.post(route + "/build", json={"direction_id": direction}))
+if variant == "storefront":
+    catalog_file = next(file for file in built["files"] if file["path"] == "src/catalog.json")
+    catalog = json.loads(catalog_file["content"])
+    catalog[0].update(name="Storm jacket", price=7250, sizes=["M", "L", "XXL"])
+    edited = payload(client.put(route + "/storefront", json={"version": built["version"], "products": catalog}))
+    assert edited["version"] == built["version"] + 1
+    assert client.put(route + "/storefront", json={"version": built["version"], "products": catalog}).status_code == 409
 archive = client.get(route + "/export")
 archive.raise_for_status()
 with zipfile.ZipFile(io.BytesIO(archive.content)) as bundle:
     if variant == "storefront":
-        assert "<strong>Orcs</strong>" in bundle.read("public/shop.html").decode()
+        html = bundle.read("public/shop.html").decode()
+        assert "<strong>Orcs</strong>" in html
+        assert "Storm jacket" in html
+        assert json.loads(bundle.read("src/catalog.json"))[0]["price"] == 7250
     bundle.extractall(Path(os.environ["RUNNER_TEMP"]) / "orchestra-example")

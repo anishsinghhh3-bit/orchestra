@@ -96,7 +96,7 @@ export function WorkforceModal({
                 One Central Orchestrator coordinates seven logical departments across multiple AI providers with bounded token budgets.
               </Dialog.Description>
             </div>
-            <Dialog.Close className="rounded-md p-1 text-[#666666] hover:text-[#0A0A0A]">
+            <Dialog.Close aria-label="Close" className="rounded-md p-1 text-[#666666] hover:text-[#0A0A0A]">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>
@@ -114,6 +114,8 @@ export function WorkforceModal({
                       key={p.label}
                       type="button"
                       onClick={() => onChangeProvider(p.id)}
+                      aria-pressed={active}
+                      disabled={!p.configured}
                       className={`flex items-center justify-between rounded-lg border px-3 py-2.5 text-left text-xs transition-colors ${
                         active
                           ? "border-[#0A0A0A] bg-[#0A0A0A] text-white"
@@ -227,7 +229,7 @@ export function PlansModal({ totalTokensUsed }: { totalTokensUsed: number }) {
                 Proposed plans for the studio. Selecting a plan here previews it. Billing is inactive.
               </Dialog.Description>
             </div>
-            <Dialog.Close className="rounded-md p-1 text-[#666666] hover:text-[#0A0A0A]">
+            <Dialog.Close aria-label="Close" className="rounded-md p-1 text-[#666666] hover:text-[#0A0A0A]">
               <X className="h-4 w-4" />
             </Dialog.Close>
           </div>

@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from fastapi.concurrency import run_in_threadpool
+
 from engine import storefront
 from engine.sandbox import IsolatedSandboxQA
 from engine.synthesizer import (
@@ -29,6 +31,7 @@ from models.schemas import (
     ProviderCredentials,
     ResearchDocument,
     Stage,
+    StorefrontUpdateRequest,
     VersionEntry,
 )
 from providers.router import MultiModelRouter, safe_parse_json
@@ -37,6 +40,10 @@ from store import ProjectStore
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+class ProjectConflict(Exception):
+    """A project changed since the client last saw it."""
 
 
 class CentralOrchestrator:
@@ -74,8 +81,8 @@ class CentralOrchestrator:
         )
         project.updated_at = _now()
 
-    async def start_project(self, req: ProjectCreateRequest) -> ProjectRecord:
-        project_id = str(uuid.uuid4())
+    async def start_project(self, req: ProjectCreateRequest, project_id: str | None = None) -> ProjectRecord:
+        project_id = project_id or str(uuid.uuid4())
         assignment = self.router.select_model("research_reasoning", req.credentials)
 
         project = ProjectRecord(
@@ -174,7 +181,7 @@ class CentralOrchestrator:
         project.versions.append(
             VersionEntry(version=1, timestamp=_now(), summary="Stage 1 Research & Understanding completed")
         )
-        self.store.save_project(project)
+        await run_in_threadpool(self.store.save_project, project)
         await self.store.sync_to_supabase_if_configured(project)
         return project
 
@@ -204,10 +211,12 @@ class CentralOrchestrator:
         project_id: str,
         credentials: ProviderCredentials | None = None,
     ) -> ProjectRecord:
-        project = self.store.get_project(project_id)
+        project = await run_in_threadpool(self.store.get_project, project_id)
         if not project or not project.research:
             raise ValueError("Project or research document not found")
 
+        if project.current_stage != Stage.RESEARCH:
+            return project
         project = self.refresh_legacy_storefront(project)
         project.research.approved = True
         project.current_stage = Stage.PLANNING
@@ -253,7 +262,7 @@ class CentralOrchestrator:
             "Product Specification drafted with core/secondary features, user journeys, DB schema, roles, and edge cases.",
             f"{assignment.provider.value}:{assignment.model_name}",
         )
-        self.store.save_project(project)
+        await run_in_threadpool(self.store.save_project, project)
         await self.store.sync_to_supabase_if_configured(project)
         return project
 
@@ -261,7 +270,12 @@ class CentralOrchestrator:
         project = self.store.get_project(project_id)
         if not project:
             raise ValueError("Project not found")
-        spec.version = (project.specification.version + 1) if project.specification else 1
+        if project.current_stage != Stage.PLANNING or not project.specification:
+            raise ProjectConflict("This project has moved past planning. Refresh to continue from its current stage.")
+        if spec.version != project.specification.version:
+            raise ProjectConflict("This plan changed in another tab. Refresh before editing again.")
+        spec.version = project.specification.version + 1
+        spec.approved = False
         project.specification = spec
         self._log_event(
             project,
@@ -278,10 +292,12 @@ class CentralOrchestrator:
         project_id: str,
         credentials: ProviderCredentials | None = None,
     ) -> ProjectRecord:
-        project = self.store.get_project(project_id)
+        project = await run_in_threadpool(self.store.get_project, project_id)
         if not project or not project.research or not project.specification:
             raise ValueError("Project specification not ready")
 
+        if project.current_stage != Stage.PLANNING:
+            return project
         project.specification.approved = True
         project.current_stage = Stage.DESIGN
         assignment = self.router.select_model("design_critique", credentials)
@@ -298,7 +314,7 @@ class CentralOrchestrator:
             "Design & UX Department generated 3 distinct visual directions for user selection.",
             f"{assignment.provider.value}:{assignment.model_name}",
         )
-        self.store.save_project(project)
+        await run_in_threadpool(self.store.save_project, project)
         await self.store.sync_to_supabase_if_configured(project)
         return project
 
@@ -308,9 +324,14 @@ class CentralOrchestrator:
         direction_id: str,
         credentials: ProviderCredentials | None = None,
     ) -> ProjectRecord:
-        project = self.store.get_project(project_id)
+        project = await run_in_threadpool(self.store.get_project, project_id)
         if not project or not project.research or not project.specification or not project.design_bundle:
             raise ValueError("Project design stage not initialized")
+
+        if project.current_stage == Stage.DELIVERY:
+            return project
+        if project.current_stage != Stage.DESIGN:
+            raise ProjectConflict("Approve the plan and choose a design before building.")
 
         selected: DesignDirection | None = next(
             (d for d in project.design_bundle.directions if d.id == direction_id),
@@ -453,8 +474,37 @@ class CentralOrchestrator:
             "Application preview, exportable source bundle, Supabase migrations, and documentation ready.",
         )
 
-        self.store.save_project(project)
+        await run_in_threadpool(self.store.save_project, project)
         await self.store.sync_to_supabase_if_configured(project)
+        return project
+
+    def update_storefront(self, project_id: str, update: StorefrontUpdateRequest) -> ProjectRecord:
+        project = self.store.get_project(project_id)
+        if not project:
+            raise ValueError("Project not found")
+
+        preview = project.preview_spec
+        constitution = project.design_bundle.constitution if project.design_bundle else None
+        if (project.current_stage != Stage.DELIVERY or not preview or preview.domain_type != "clothing_storefront"
+                or not constitution or not project.research or not project.specification):
+            raise ProjectConflict("Finish building a clothing storefront before editing its products.")
+        if project.version != update.version:
+            raise ProjectConflict("This storefront changed in another tab. Refresh before editing again.")
+        ids = [product.id for product in update.products]
+        expected_ids = {product["id"] for product in storefront.sample_catalog()}
+        if len(ids) != len(expected_ids) or set(ids) != expected_ids:
+            raise ValueError("Send one edit for each product in the storefront.")
+
+        preview.storefront_products = update.products
+        files = generate_application_files(project.research, project.specification, constitution, preview)
+        next_version = project.version + 1
+        for file in files:
+            file.version = next_version
+        project.qa_report, project.files = self.sandbox.run_qa_and_bounded_corrections(project_id, files, constitution)
+        project.version = next_version
+        project.versions.append(VersionEntry(version=next_version, timestamp=_now(), summary="Updated storefront products, prices, and sizes."))
+        self._log_event(project, Department.FRONTEND, Stage.DELIVERY, "storefront_updated", "Saved product changes to the preview and source export.")
+        self.store.save_project(project)
         return project
 
     async def iterate_project(
@@ -463,7 +513,7 @@ class CentralOrchestrator:
         instruction: str,
         credentials: ProviderCredentials | None = None,
     ) -> ProjectRecord:
-        project = self.store.get_project(project_id)
+        project = await run_in_threadpool(self.store.get_project, project_id)
         if not project or not project.preview_spec or not project.design_bundle or not project.design_bundle.constitution:
             raise ValueError("Project must complete initial delivery before iteration")
 
@@ -551,9 +601,9 @@ class CentralOrchestrator:
             Department.ORCHESTRATOR,
             Stage.DELIVERY,
             "iteration_applied",
-            f"Revision v{project.version} saved and source checks completed.",
+            f"Change request saved in version v{project.version}.",
             f"{assignment.provider.value}:{assignment.model_name}",
         )
-        self.store.save_project(project)
+        await run_in_threadpool(self.store.save_project, project)
         await self.store.sync_to_supabase_if_configured(project)
         return project

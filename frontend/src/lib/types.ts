@@ -186,6 +186,13 @@ export interface QAReport {
   sandbox_verified: boolean;
 }
 
+export interface StorefrontProductEdit {
+  id: string;
+  name: string;
+  price: number;
+  sizes: string[];
+}
+
 export interface PreviewAppSpec {
   app_name: string;
   tagline: string;
