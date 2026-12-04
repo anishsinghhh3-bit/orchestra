@@ -1,4 +1,4 @@
-import { ProductSpecification, ProjectRecord, ProviderHealth, StorefrontProductEdit } from "./types";
+import { ProductSpecification, ProjectRecord, ProjectSummary, ProviderHealth, StorefrontProductEdit } from "./types";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_ORCHESTRA_API_URL || "http://127.0.0.1:8000";
@@ -58,6 +58,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const orchestraApi = {
   health: () => request<ProviderHealth>("/health"),
   listProjects: () => request<ProjectRecord[]>("/api/projects"),
+  projectIndex: () => request<ProjectSummary[]>("/api/projects/index"),
   getProject: (id: string) => request<ProjectRecord>(`/api/projects/${id}`),
   deleteProject: (id: string) =>
     request<{ deleted: boolean }>(`/api/projects/${id}`, { method: "DELETE" }),

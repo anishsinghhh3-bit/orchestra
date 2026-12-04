@@ -5,6 +5,12 @@ import { MotionConfig, motion } from "motion/react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ArrowRight,
+  ArrowUpRight,
+  LayoutGrid,
+  Package,
+  PanelTop,
+  ShoppingBag,
+  Sparkles,
   ArrowLeft,
   Check,
   Plus,
@@ -15,6 +21,7 @@ import { orchestraApi } from "@/lib/api";
 import {
   ProductSpecification,
   ProjectRecord,
+  ProjectSummary,
   ProviderHealth,
   StorefrontProductEdit,
   Stage,
@@ -26,7 +33,7 @@ import {
   PlanningStageView,
   ResearchStageView,
 } from "@/components/StageViews";
-import { PlansModal, WorkforceModal } from "@/components/StudioModals";
+import { WorkforceModal } from "@/components/StudioModals";
 
 const STAGES: Array<{ id: Stage; num: string; label: string }> = [
   { id: "research", num: "01", label: "Research" },
@@ -40,26 +47,16 @@ const STAGES: Array<{ id: Stage; num: string; label: string }> = [
 const DRAFT_KEY = "orchestra.idea-draft.v1";
 
 const EXAMPLE_IDEAS = [
-  { label: "Clothing Store", prompt: "Build a clothing store called Orcs with jacket sizes, a shopping bag, and demo checkout." },
-  {
-    label: "Small Business Inventory & Sales",
-    prompt:
-      "I want to create an application where small businesses can manage their inventory, track orders and understand their sales.",
-  },
-  {
-    label: "Modern Clinic Scheduling",
-    prompt:
-      "A calm patient scheduling, digital intake, and visit follow-up platform for independent allied health clinics.",
-  },
-  {
-    label: "Agency Client Portal",
-    prompt:
-      "A minimal client workspace for freelance software agencies to share deliverables, collect feedback, and track milestones.",
-  },
+  { label: "Clothing store", description: "Catalog, sizes and a demo checkout", icon: ShoppingBag,
+    prompt: "Build a clothing store called Orcs with jacket sizes, a shopping bag, and demo checkout." },
+  { label: "Inventory workspace", description: "Records, stock and order tracking", icon: Package,
+    prompt: "Build an inventory workspace for small businesses to manage stock and track orders." },
+  { label: "Client portal starter", description: "A brief and workspace for client work", icon: PanelTop,
+    prompt: "Build a client portal for a small agency to share project milestones and record feedback." },
 ];
 
 export default function OrchestraStudioPage() {
-  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [activeProject, setActiveProject] = useState<ProjectRecord | null>(null);
   const [health, setHealth] = useState<ProviderHealth | null>(null);
   const [preferredProvider, setPreferredProvider] = useState<string>("");
@@ -69,7 +66,8 @@ export default function OrchestraStudioPage() {
   const ready = useRef(false);
   const [workspaceState, setWorkspaceState] = useState<"loading" | "ready" | "offline">("loading");
   const [reviewStage, setReviewStage] = useState<"research" | "planning" | "design" | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<ProjectRecord | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null);
+  const [opening, setOpening] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
@@ -90,15 +88,16 @@ export default function OrchestraStudioPage() {
       if (sequence === loadSequence.current) setHealth(value);
     }).catch(() => {});
     try {
-      const list = await orchestraApi.listProjects();
+      const list = await orchestraApi.projectIndex();
       if (sequence !== loadSequence.current) return;
       setProjects(list);
       const selection = window.location.hash.slice(1);
-      const project = selection === "new" ? null : selection
-        ? list.find(p => p.id === selection) || null
-        : list[0] || null;
-      setActiveProject(project);
-      if (selection && selection !== "new" && !project) {
+      if (selection && selection !== "new" && list.some(project => project.id === selection)) {
+        const project = await orchestraApi.getProject(selection);
+        if (sequence !== loadSequence.current) return;
+        setActiveProject(project);
+        setProjects(list.map(item => item.id === project.id ? project : item));
+      } else if (selection && selection !== "new") {
         setErrorMsg("That project is unavailable in this browser workspace.");
       }
       ready.current = true;
@@ -161,6 +160,21 @@ export default function OrchestraStudioPage() {
     () => projects.reduce((sum, p) => sum + (p.tokens_used || 0), 0),
     [projects]
   );
+
+  async function openProject(id: string) {
+    if (opening || activeProject?.id === id) return;
+    setOpening(true);
+    setErrorMsg(null);
+    try {
+      const project = await orchestraApi.getProject(id);
+      selectProject(project);
+      setProjects(list => list.map(item => item.id === project.id ? project : item));
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : "Could not open this project. Please try again.");
+    } finally {
+      setOpening(false);
+    }
+  }
 
   function upsertProjectInList(updated: ProjectRecord) {
     selectProject(updated);
@@ -309,7 +323,7 @@ export default function OrchestraStudioPage() {
       await orchestraApi.deleteProject(pendingDelete.id);
       const remaining = projects.filter(p => p.id !== pendingDelete.id);
       setProjects(remaining);
-      if (activeProject?.id === pendingDelete.id) selectProject(remaining[0] || null);
+      if (activeProject?.id === pendingDelete.id) selectProject(null);
       setPendingDelete(null);
       setSaveNotice("Project deleted.");
     } catch (err) {
@@ -333,7 +347,7 @@ export default function OrchestraStudioPage() {
     }
   }
 
-  const busy = Boolean(thinkingPhase) || deleting || exporting || workspaceState === "loading";
+  const busy = Boolean(thinkingPhase) || opening || deleting || exporting || workspaceState === "loading";
   const currentStage = activeProject?.current_stage;
   const visibleStage = reviewStage || currentStage;
   const stageIndex = STAGES.findIndex(s => s.id === currentStage);
@@ -342,21 +356,21 @@ export default function OrchestraStudioPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="min-h-screen bg-white text-[#0A0A0A] flex flex-col">
+    <div className="studio-shell min-h-screen text-slate-950 flex flex-col">
       {/* Studio Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E5E5E5] bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-5 py-3">
+      <header className="sticky top-0 z-30 border-b border-indigo-100 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3 py-2 sm:px-5 sm:py-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               disabled={busy}
               onClick={() => selectProject(null)}
-              className="flex items-center gap-3 text-left group"
+              className="flex items-center gap-1 text-left sm:gap-2"
             >
               <img
                 src="/orchestra-logo.jpg"
                 alt="ORCHESTRA Logo"
-                className="h-12 w-16 object-contain mix-blend-multiply transition-transform group-hover:scale-[1.03]"
+                className="h-8 w-10 rounded-md object-contain mix-blend-multiply sm:h-10 sm:w-14"
               />
               <div>
                 <div className="flex items-center gap-2">
@@ -367,25 +381,23 @@ export default function OrchestraStudioPage() {
                     AI PRODUCT STUDIO
                   </span>
                 </div>
-                <p className="hidden text-[11px] text-[#666666] md:block">
-                  Research deeply. Design beautifully. Engineer intelligently.
-                </p>
+
               </div>
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
             <WorkforceModal
               health={health}
               preferredProvider={preferredProvider}
               onChangeProvider={setPreferredProvider}
+              totalTokensUsed={totalTokensUsed}
             />
-            <PlansModal totalTokensUsed={totalTokensUsed} />
             <button
               type="button"
               disabled={busy}
               onClick={() => selectProject(null)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0A0A0A] px-3 text-xs font-medium text-white hover:opacity-90"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-[#20275a] px-2.5 text-xs font-semibold text-white hover:bg-indigo-800 sm:px-3"
             >
               <Plus className="h-3.5 w-3.5" /> New Idea
             </button>
@@ -394,13 +406,13 @@ export default function OrchestraStudioPage() {
       </header>
 
       {/* Main Studio Body */}
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1">
         {/* Left Rail: Projects & Orchestrator Feed */}
-        <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#E5E5E5] bg-[#FAFAFA]/60 p-4 lg:flex">
+        <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-indigo-100 bg-white/55 p-4 lg:flex">
           <div className="space-y-6">
             <div>
               <p className="px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#666666]">
-                Studio Projects ({projects.length})
+                Workspace ({projects.length})
               </p>
               <div className="mt-2 space-y-1">
                 {projects.length === 0 ? (
@@ -415,21 +427,21 @@ export default function OrchestraStudioPage() {
                         key={p.id}
                         className={`group flex items-center justify-between rounded-lg px-2.5 py-2 transition-colors ${
                           selected
-                            ? "bg-[#0A0A0A] text-white"
-                            : "text-[#333333] hover:bg-[#EFEFEF]"
+                            ? "bg-indigo-100 text-indigo-950"
+                            : "text-slate-700 hover:bg-white"
                         }`}
                       >
                         <button
                           type="button"
                           disabled={busy}
                           aria-current={selected ? "true" : undefined}
-                          onClick={() => selectProject(p)}
+                          onClick={() => openProject(p.id)}
                           className="min-w-0 flex-1 text-left"
                         >
                           <p className="truncate text-xs font-medium">{p.title}</p>
                           <p
                             className={`text-[10px] capitalize ${
-                              selected ? "text-white/70" : "text-[#777777]"
+                              selected ? "text-indigo-800" : "text-slate-500"
                             }`}
                           >
                             {p.current_stage} · v{p.version}
@@ -441,7 +453,7 @@ export default function OrchestraStudioPage() {
                           disabled={busy}
                           onClick={() => setPendingDelete(p)}
                           className={`ml-1 opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 ${
-                            selected ? "text-white/70 hover:text-white" : "text-[#888888] hover:text-[#0A0A0A]"
+                            selected ? "text-indigo-700 hover:text-indigo-950" : "text-slate-500 hover:text-slate-900"
                           }`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -493,13 +505,13 @@ export default function OrchestraStudioPage() {
         </aside>
 
         {/* Main Editorial Canvas */}
-        <main data-workspace-state={workspaceState} className="min-w-0 flex-1 px-5 py-8 sm:px-10 sm:py-10">
+        <main data-workspace-state={workspaceState} className="min-w-0 flex-1 px-4 py-5 sm:px-10 sm:py-9">
           {projects.length > 0 && (
             <label className="mb-4 block text-xs lg:hidden">
               Your projects
               <select className="mt-1 block w-full rounded-lg border p-2" value={activeProject?.id || ""}
                 disabled={busy}
-                onChange={(e) => selectProject(projects.find(p => p.id === e.target.value) || null)}>
+                onChange={e => { if (e.target.value) void openProject(e.target.value); else selectProject(null); }}>
                 <option value="">New idea</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}
               </select>
@@ -516,6 +528,7 @@ export default function OrchestraStudioPage() {
               )}
             </div>
           )}
+          {opening && <p role="status" className="mb-3 text-sm text-neutral-600">Opening project…</p>}
           {saveNotice && !errorMsg && <p role="status" className="mb-3 text-sm text-emerald-800">{saveNotice}</p>}
 
           {!activeProject ? (
@@ -523,33 +536,34 @@ export default function OrchestraStudioPage() {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              className="mx-auto max-w-2xl pt-6 sm:pt-12"
+              className="mx-auto max-w-5xl space-y-5"
             >
-              <p className="text-sm font-medium text-emerald-800">Research · Plan · Design · Build</p>
-              <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">What do you want to build?</h1>
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-neutral-600">
-                Describe who it’s for and what they should be able to do. Review the plan and pick a design, then try the starter app and download its source.
-              </p>
+              <div className="studio-hero overflow-hidden rounded-2xl px-5 py-7 text-white sm:rounded-3xl sm:px-9 sm:py-10">
+                <p className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-indigo-200">
+                  <Sparkles className="size-4" /> Product studio
+                </p>
+                <h1 className="mt-3 max-w-xl text-4xl font-semibold tracking-tight sm:text-5xl">Give your idea a working first version.</h1>
+                <p className="mt-3 max-w-lg text-sm leading-relaxed text-indigo-100 sm:text-base">
+                  Start with a brief, approve the plan and design, then try the app you can share or export.
+                </p>
+              </div>
 
-              <form onSubmit={handleStartIdea} className="mt-8 space-y-4">
+              <form onSubmit={handleStartIdea} className="space-y-3">
                 <div className="rounded-2xl border border-neutral-300 bg-white p-4 shadow-sm transition-colors focus-within:border-emerald-700 focus-within:ring-2 focus-within:ring-emerald-100 sm:p-5">
+                  <label htmlFor="studio-idea" className="mb-2 block text-sm font-semibold">What are you building?</label>
+                  <textarea id="studio-idea"
+                    ref={promptRef} aria-label="App idea" disabled={Boolean(thinkingPhase)}
+                    rows={3} maxLength={4000} value={ideaPrompt}
+                    onChange={e => { keepComposerOpen(); setIdeaPrompt(e.target.value); persistDraft(e.target.value, projectName); }}
+                    placeholder="Describe the website or application you want to build..."
+                    className="w-full resize-y rounded-xl border border-indigo-100 bg-indigo-50/45 px-3 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-600 focus:border-indigo-500 focus:outline-none"
+                  />
                   <input aria-label="Project name" placeholder="Project name (optional)"
                     disabled={Boolean(thinkingPhase)} maxLength={120} value={projectName}
-                    onChange={(e) => { keepComposerOpen(); setProjectName(e.target.value); persistDraft(ideaPrompt, e.target.value); }}
-                    className="mb-3 w-full border-b border-[#E5E5E5] pb-3 text-sm" />
-                  <textarea
-                    ref={promptRef}
-                    aria-label="App idea"
-                    disabled={Boolean(thinkingPhase)}
-                    rows={4}
-                    maxLength={4000}
-                    value={ideaPrompt}
-                    onChange={(e) => { keepComposerOpen(); setIdeaPrompt(e.target.value); persistDraft(e.target.value, projectName); }}
-                    placeholder="Describe the website or application you want to build..."
-                    className="w-full resize-none bg-transparent text-sm leading-relaxed text-[#0A0A0A] placeholder:text-[#999999] outline-none"
+                    onChange={e => { keepComposerOpen(); setProjectName(e.target.value); persistDraft(ideaPrompt, e.target.value); }}
+                    className="mt-2 w-full rounded-lg border border-transparent px-3 py-2 text-sm hover:border-indigo-100 focus:border-indigo-400 focus:outline-none"
                   />
-
-                  <div className="mt-3 flex flex-col gap-3 border-t border-[#F0F0F0] pt-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="mt-2 flex flex-col gap-3 border-t border-indigo-100 pt-3 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-xs text-neutral-600">
                       {ideaPrompt || projectName ? "Draft kept in this browser" : "Start with the main task your users need."}
                     </p>
@@ -557,7 +571,7 @@ export default function OrchestraStudioPage() {
                     <button
                       type="submit"
                       disabled={busy || workspaceState !== "ready" || ideaPrompt.trim().length < 8}
-                      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#0A0A0A] px-5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-40"
                     >
                       Start research <ArrowRight className="h-3.5 w-3.5" />
                     </button>
@@ -571,27 +585,52 @@ export default function OrchestraStudioPage() {
                 )}
               </form>
 
-              <div className="mt-10">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#777777]">
-                  Starting Ideas
-                </p>
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {EXAMPLE_IDEAS.map((ex) => (
-                    <button
-                      key={ex.label}
-                      type="button"
-                      disabled={Boolean(thinkingPhase)}
-                      onClick={() => { keepComposerOpen(); setIdeaPrompt(ex.prompt); persistDraft(ex.prompt, projectName); promptRef.current?.focus(); }}
-                      className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4 text-left transition-colors hover:border-[#0A0A0A] hover:bg-white"
-                    >
-                      <p className="text-xs font-semibold text-[#0A0A0A]">{ex.label}</p>
-                      <p className="mt-1.5 line-clamp-3 text-[11px] leading-relaxed text-[#666666]">
-                        {ex.prompt}
-                      </p>
-                    </button>
-                  ))}
-                </div>
+              <div className="grid gap-4 xl:grid-cols-[3fr_2fr]">
+                <section aria-labelledby="example-heading">
+                  <h2 id="example-heading" className="mb-2.5 text-sm font-semibold text-slate-900">Start from an example</h2>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {EXAMPLE_IDEAS.map(ex => {
+                      const Icon = ex.icon;
+                      return (
+                        <button key={ex.label} type="button" disabled={Boolean(thinkingPhase)}
+                          onClick={() => { keepComposerOpen(); setIdeaPrompt(ex.prompt); persistDraft(ex.prompt, projectName); promptRef.current?.focus(); }}
+                          className="group rounded-xl border border-indigo-100 bg-white p-3 text-left transition hover:border-indigo-400 hover:shadow-sm">
+                          <Icon className="mb-2 size-4 text-indigo-700" />
+                          <span className="block text-sm font-semibold">{ex.label}</span>
+                          <span className="mt-1 block text-xs leading-relaxed text-slate-600">{ex.description}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+                <a href="/demo" className="group flex items-center gap-3 overflow-hidden rounded-2xl border border-indigo-100 bg-white p-2.5 transition hover:border-indigo-300 hover:shadow-sm">
+                  <img src="https://images.unsplash.com/photo-1544923246-77307dd654cb?auto=format&fit=crop&w=320&q=85" alt=""
+                    className="h-20 w-[5.5rem] shrink-0 rounded-xl object-cover" referrerPolicy="no-referrer" />
+                  <span className="min-w-0">
+                    <span className="block text-xs text-indigo-800">Working example</span>
+                    <span className="mt-1 block text-base font-semibold">Try the Orcs storefront</span>
+                    <span className="mt-1 block text-xs text-slate-600">Pick a size and try checkout.</span>
+                  </span>
+                  <ArrowUpRight className="ml-auto size-4 shrink-0 text-indigo-700" />
+                </a>
               </div>
+
+              {projects.length > 0 && (
+                <section aria-labelledby="recent-heading">
+                  <h2 id="recent-heading" className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                    <LayoutGrid className="size-4 text-indigo-700" /> Recent projects
+                  </h2>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {projects.slice(0, 6).map(project => (
+                      <button type="button" key={project.id} disabled={busy} onClick={() => openProject(project.id)}
+                        className="min-w-0 rounded-xl border border-indigo-100 bg-white px-4 py-3 text-left hover:border-indigo-400">
+                        <span className="block truncate text-sm font-semibold">{project.title}</span>
+                        <span className="mt-1 block text-xs capitalize text-slate-600">{project.current_stage} · v{project.version}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
             </motion.div>
           ) : (
             <motion.div

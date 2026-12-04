@@ -88,9 +88,9 @@ class IsolatedSandboxQA:
         files: list[GeneratedFile],
         constitution: DesignConstitution,
     ) -> tuple[QAReport, list[GeneratedFile]]:
-        sandbox_dir = self.materialize_sandbox(project_id, files)
+        # Source checks operate on the same in-memory files persisted with the project.
+        self._resolve_project_dir(project_id)
         expected_radius = constitution.visual_treatment.get("radius", "8px")
-        expected_bg = constitution.colour.get("background", "#FFFFFF")
 
         violations: list[DesignViolation] = []
         corrections: list[CorrectionTask] = []
@@ -179,8 +179,6 @@ class IsolatedSandboxQA:
         has_tests = any("vitest" in f.path or ".test." in f.path or ".spec." in f.path for f in updated_files)
         has_api_error_handling = any("try" in f.content and "NextResponse.json" in f.content for f in updated_files if f.path.endswith(".ts"))
         has_unsafe_sinks = any(v.rule == "security.no_unsafe_sinks" for v in violations)
-
-        self.materialize_sandbox(project_id, updated_files)
 
         def check(key, category, title, present, evidence):
             return QACheckItem(id=key, category=category, title=title,

@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { ShareStorefront } from "./ShareStorefront";
 import { StorefrontEditor } from "./StorefrontEditor";
 import { LiveAppPreview } from "./LiveAppPreview";
 import {
@@ -744,14 +745,13 @@ export function DeliveryStageView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onExport}
-          disabled={busy || !project.files.length}
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
-        >
-          <Download className="h-3.5 w-3.5" /> {exporting ? "Preparing ZIP…" : "Export Source (.zip)"}
-        </button>
+        <div className="flex flex-wrap gap-2 sm:justify-end">
+          {catalog && <ShareStorefront title={project.title} catalog={catalog} version={project.version} theme={project.preview_spec?.design_tokens} />}
+          <button type="button" onClick={onExport} disabled={busy || !project.files.length}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#20275a] px-4 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50">
+            <Download className="size-4" /> {exporting ? "Preparing ZIP…" : "Export Source (.zip)"}
+          </button>
+        </div>
       </div>
 
       <details open={!shopHtml} className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950">
@@ -771,7 +771,7 @@ export function DeliveryStageView({
 
       {/* Main Delivery Tabs */}
       <Tabs.Root defaultValue="preview" className="space-y-5">
-        <Tabs.List className="flex flex-wrap gap-1 border-b border-[#E5E5E5] pb-3">
+        <Tabs.List className="flex flex-wrap gap-1 rounded-xl border border-indigo-100 bg-white p-1.5">
           {[
             { value: "preview", label: "Preview", icon: Sparkles },
             ...(catalog ? [{ value: "products", label: "Products", icon: Package }] : []),
@@ -785,7 +785,7 @@ export function DeliveryStageView({
               <Tabs.Trigger
                 key={tab.value}
                 value={tab.value}
-                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium text-[#666666] transition-colors data-[state=active]:bg-[#0A0A0A] data-[state=active]:text-white hover:text-[#0A0A0A]"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium text-[#666666] transition-colors data-[state=active]:bg-indigo-50 data-[state=active]:text-indigo-950 hover:text-[#0A0A0A]"
               >
                 <Icon className="h-3.5 w-3.5" />
                 {tab.label}

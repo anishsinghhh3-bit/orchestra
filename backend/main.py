@@ -24,6 +24,7 @@ from models.schemas import (
     PlanUpdateRequest,
     ProjectCreateRequest,
     ProjectRecord,
+    ProjectSummary,
     SelectDesignRequest,
     StorefrontUpdateRequest,
 )
@@ -163,6 +164,13 @@ def health_check():
 
 @app.get("/api/projects", response_model=list[ProjectRecord])
 def list_projects(user_id: str | None = None):
+    return [orchestrator.refresh_legacy_storefront(project) for project in store.list_projects(user_id=owner_id())]
+
+
+@app.get("/api/projects/index", response_model=list[ProjectSummary])
+def project_index():
+    if isinstance(store, CloudProjectStore):
+        return store.project_index()
     return [orchestrator.refresh_legacy_storefront(project) for project in store.list_projects(user_id=owner_id())]
 
 

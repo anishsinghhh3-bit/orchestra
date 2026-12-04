@@ -229,6 +229,8 @@ export interface VersionEntry {
   summary: string;
 }
 
+export type ProjectSummary = Pick<ProjectRecord, "id" | "title" | "current_stage" | "version" | "tokens_used" | "updated_at">;
+
 export interface ProjectRecord {
   id: string;
   user_id: string;

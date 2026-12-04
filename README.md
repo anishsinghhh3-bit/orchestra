@@ -26,7 +26,7 @@ The production studio uses a private guest workspace for each browser and site a
 Bookmark the same website and export ZIPs of finished projects. Clearing site data
 removes the workspace access token. Projects are stored in Supabase, including source
 files required to export them after a Render restart. Existing local studio projects
-stay local. The QA sandbox on Render is temporary.
+stay local. Source checks inspect the generated files directly. The hosted app does not execute user exports.
 
 Migration `supabase/migrations/002_private_workspaces.sql` creates the guest workspace
 table and row policies. The backend forwards the browser's workspace token to the
@@ -34,3 +34,21 @@ database over HTTPS and uses a publishable key. The production defaults refer to
 the Orchestra project. Set ORCHESTRA_DATABASE_URL and ORCHESTRA_DATABASE_PUBLISHABLE_KEY
 together to use a different project. Provider keys are optional. Without them the
 studio uses its built-in generator.
+
+
+## Public demos and release checks
+
+The storefront editor can create a snapshot link. The catalog and project title are in
+the URL's fragment, so visitors can use the demo without a guest workspace token or
+a connection to the Orchestra API. A link keeps the version it was created from.
+Share only catalog information you want a recipient to see. Demo checkout takes
+no payment or address. Open /demo on the studio site to try the built-in example.
+
+The cloud project index sends names, stages, and versions. The studio loads source
+files only when opening a project. The original full-record list remains available
+for API clients.
+
+The Verify exported application workflow builds and exercises both starter exports
+across three viewport widths. Run it before changing a generator. Hosted workspaces
+still use browser credentials. Production accounts and online card checkout require
+separate integrations.

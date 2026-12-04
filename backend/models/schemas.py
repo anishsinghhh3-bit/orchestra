@@ -327,6 +327,15 @@ class VersionEntry(BaseModel):
     summary: str
 
 
+class ProjectSummary(BaseModel):
+    id: str
+    title: str
+    current_stage: Stage
+    version: int
+    tokens_used: int
+    updated_at: str
+
+
 class ProjectRecord(BaseModel):
     id: str
     user_id: str

@@ -5,7 +5,7 @@ from contextvars import ContextVar
 import httpx
 from fastapi import HTTPException
 
-from models.schemas import ProjectRecord
+from models.schemas import ProjectRecord, ProjectSummary
 
 workspace_token = ContextVar("workspace_token", default="")
 
@@ -32,6 +32,11 @@ class CloudProjectStore:
     def list_projects(self, user_id=None):
         rows = self._request("GET", params={"select": "record", "order": "record->>updated_at.desc"})
         return [ProjectRecord.model_validate(row["record"]) for row in rows]
+
+    def project_index(self):
+        fields = "id,title:record->>title,current_stage:record->>current_stage,version:record->>version,tokens_used:record->>tokens_used,updated_at:record->>updated_at"
+        rows = self._request("GET", params={"select": fields, "order": "record->>updated_at.desc,id"})
+        return [ProjectSummary.model_validate(row) for row in rows]
 
     def get_project(self, project_id):
         rows = self._request("GET", params={"select": "record", "id": "eq." + project_id})

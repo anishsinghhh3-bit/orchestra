@@ -49,3 +49,14 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #a3a3a3;
 }
+
+.studio-shell {
+  background: radial-gradient(70rem 30rem at 92% 0%, #e9eaff 0%, transparent 70%), #f7f8fd;
+}
+
+.studio-hero {
+  background:
+    radial-gradient(ellipse at 92% -12%, #6476e9 0%, transparent 62%),
+    radial-gradient(ellipse at 120% 110%, #535ce7 0%, transparent 65%),
+    linear-gradient(126deg, #191d3e 20%, #292f6b 72%, #353fa7);
+}
