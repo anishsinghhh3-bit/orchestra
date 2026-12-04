@@ -198,6 +198,11 @@ class IsolatedSandboxQA:
             check("ENG-03", "engineering_security", "RLS declaration present in migration files",
                   rls_ok, "Inspected SQL text. Database policies require a separate integration test."),
         ]
+        if any(file.path == "workspace-blueprint.json" for file in updated_files):
+            functional_checks = [check("FUNC-04", "functional", "Workflow blueprint and runtime included",
+                                       any(file.path == "public/workspace.html" for file in updated_files),
+                                       "The preview and export use the same browser runtime.")]
+            engineering_security_checks = [item for item in engineering_security_checks if item.id != "ENG-03"]
         failed = any(item.status == "failed" for item in functional_checks + responsive_checks + engineering_security_checks)
         overall = "needs_attention" if failed else ("corrected" if corrections else "passed")
         report = QAReport(

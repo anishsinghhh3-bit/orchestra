@@ -2,9 +2,35 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://images.unsplash.com; connect-src 'self'; base-uri 'none'; form-action 'none'"><title>@@BRAND@@ — Collection</title>
 <style>
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:@@BACKGROUND@@;color:@@FOREGROUND@@;font:16px/1.45 Arial,sans-serif}header,main{max-width:1240px;margin:auto;padding:0 clamp(16px,4vw,60px)}header{min-height:72px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #d5d3ca;gap:12px}header strong{overflow-wrap:anywhere;font-size:clamp(24px,4vw,42px);letter-spacing:-.06em}nav{display:flex;gap:20px}a{color:inherit}h1{font:normal clamp(44px,8vw,104px)/.98 Georgia,serif;letter-spacing:-.055em;margin:48px 0 30px}h2{font:normal 32px/1.1 Georgia,serif;margin:26px 0 18px}h3{font-size:20px;margin:12px 0 3px}p{margin:4px 0 14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,3vw,30px)}article img{width:100%;aspect-ratio:4/5;object-fit:cover;background:#e8e6df;border-radius:@@RADIUS@@}button,select,input,textarea{font:inherit;padding:10px 12px;border:1px solid #aaa;background:white;border-radius:@@RADIUS@@}button{background:@@FOREGROUND@@;color:@@BACKGROUND@@;cursor:pointer;border-color:transparent}button:disabled{opacity:.55}article div,.line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.line{justify-content:space-between;border-bottom:1px solid #ddd;padding:12px 0}.line span{flex:1}.line button{min-width:42px}#bag{margin:44px 0 64px;border-top:1px solid #999}form{max-width:450px}form input,form textarea{width:100%;min-width:0}form label{display:grid;gap:4px;margin-bottom:12px}.notice{color:#475347}#receipt{background:#f1f2ea;padding:18px;overflow-wrap:anywhere}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #457bb8;outline-offset:2px}@media(max-width:640px){.grid{grid-template-columns:minmax(0,1fr)}article img{aspect-ratio:5/4}header{min-height:60px}h1{margin-top:32px}}
+
+html{scroll-padding-top:84px}
+body>header{position:sticky;top:0;z-index:2;background:@@BACKGROUND@@}
+nav a{text-decoration:none;font-weight:600}
+.bag-link{white-space:nowrap}
+.lookbook{display:grid;grid-template-columns:1fr 1fr;align-items:stretch;overflow:hidden;background:#e9e4da;border-radius:@@RADIUS@@;margin:24px 0 28px;color:#242522;min-height:300px}
+.lookbook-copy{align-self:center;padding:clamp(20px,6vw,90px)}
+.lookbook h1{font-size:clamp(38px,6vw,90px);margin:0 0 12px;overflow-wrap:anywhere}
+.lookbook p{margin:8px 0 20px;max-width:30ch}
+.lookbook .eyebrow{font-size:13px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;overflow-wrap:anywhere}
+.lookbook img{width:100%;height:100%;min-height:300px;object-fit:cover;max-height:560px}
+.hero-link{display:inline-block;text-decoration:none;padding:9px 13px;border:1px solid currentColor;border-radius:@@RADIUS@@;font-weight:700}
+#bag{background:#f3f1eb;color:#20221f;border:0;padding:clamp(14px,4vw,32px);border-radius:@@RADIUS@@}
+#bag h2{margin-top:0}
+@media(max-width:640px){.lookbook{grid-template-columns:1fr;margin-top:12px;min-height:0}.lookbook img{height:200px;min-height:0}.lookbook-copy{padding:20px}.lookbook p{margin:6px 0 12px}nav{gap:10px}}
 </style></head><body>
-<header><strong>@@BRAND@@</strong><nav aria-label="Shop"><a href="#collection">Collection</a><a href="#bag">Bag (<span id="count">0</span>)</a></nav></header>
-<main><section id="collection"><h1>The collection</h1><div id="products" class="grid"></div></section>
+<header><strong>@@BRAND@@</strong><nav aria-label="Shop"><a href="#collection">Collection</a><a class="bag-link" href="#bag">Bag (<span id="count">0</span>)</a></nav></header>
+<main><section id="collection">
+  <div class="lookbook">
+    <div class="lookbook-copy">
+      <p class="eyebrow">@@BRAND@@</p>
+      <h1>The collection</h1>
+      <p>Explore the pieces, find your size, and build your bag.</p>
+      <a class="hero-link" href="#products">Shop the collection</a>
+    </div>
+    <img id="cover" alt="" referrerpolicy="no-referrer">
+  </div>
+  <div id="products" class="grid"></div>
+</section>
 <p id="notice" class="notice" role="status"></p>
 <section id="bag"><h2>Shopping bag</h2><div id="lines"></div><p id="total"></p><button id="checkout" hidden>Checkout</button>
 <form id="form" hidden><h2>Checkout</h2><p id="mode"></p><div id="delivery" hidden><label>Recipient<input name="recipient" maxlength="100" autocomplete="name"></label><label>Delivery address<textarea name="address" maxlength="500" autocomplete="street-address"></textarea></label></div><button id="place" type="submit">Place demo order</button></form>
@@ -12,6 +38,7 @@
 <script>
 const products = @@CATALOG@@;
 const preview=@@PREVIEW@@;
+document.getElementById("cover").src = products[0].image;
 const get = id => document.getElementById(id);
 const currency = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD"});
 const money = cents => currency.format(cents / 100);
@@ -185,7 +212,7 @@ get("form").onsubmit = async event => {
   }
 };
 
-for (const link of document.querySelectorAll("nav a")) {
+for (const link of document.querySelectorAll("nav a, .hero-link")) {
   const section = get(link.getAttribute("href").slice(1));
   link.addEventListener("click", event => {
     if (!preview) return;

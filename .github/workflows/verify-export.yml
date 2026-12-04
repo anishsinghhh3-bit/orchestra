@@ -6,7 +6,7 @@ jobs:
   example:
     strategy:
       matrix:
-        app: [operations, storefront]
+        app: [operations, booking, storefront]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

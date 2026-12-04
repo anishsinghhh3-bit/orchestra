@@ -241,7 +241,7 @@ async def build_and_verify(project_id: str, req: SelectDesignRequest):
     _validate_project_id(project_id)
     try:
         return await orchestrator.approve_design_and_engineer(
-            project_id, req.direction_id, req.credentials
+            project_id, req.direction_id, req.credentials, rebuild=req.rebuild, expected_version=req.version
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

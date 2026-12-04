@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { WorkflowFrame } from "./WorkflowFrame";
 import { ShareStorefront } from "./ShareStorefront";
 import { StorefrontEditor } from "./StorefrontEditor";
 import { LiveAppPreview } from "./LiveAppPreview";
@@ -538,7 +539,7 @@ export function DesignStageView({
             Select Visual Direction &amp; Lock Design Constitution
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-[#555555]">
-            Compare the three directions. The one you approve sets the typography, colors, spacing, and layout for the starter.
+            Pick a layout and typography. Orchestra builds the application when you approve the design. Connect a Groq or Gemini key in Studio settings for a custom workflow.
           </p>
         </div>
         {!readOnly && (
@@ -658,6 +659,8 @@ interface DeliveryViewProps {
   exporting: boolean;
   onExport: () => void;
   onIterate: (instruction: string) => Promise<boolean>;
+  modelConnected: boolean;
+  onRebuild: (direction: string) => void;
   onSaveProducts: (products: StorefrontProductEdit[]) => Promise<boolean>;
 }
 
@@ -668,11 +671,15 @@ export function DeliveryStageView({
   onExport,
   onIterate,
   onSaveProducts,
+  modelConnected,
+  onRebuild,
 }: DeliveryViewProps) {
+  const workflowHtml = project.files.find((file) => file.path === "public/workspace.html")?.content;
+  const workflow = project.preview_spec?.workflow;
   const shopHtml = project.files.find((file) => file.path === "public/shop.html")?.content;
   const catalog = shopHtml && project.files.find((file) => file.path === "src/catalog.json")?.content;
   const defaultCodePath =
-    project.files.find((f) => f.path === "src/app/page.tsx")?.path ||
+    (workflowHtml ? "public/workspace.html" : undefined) || project.files.find((f) => f.path === "src/app/page.tsx")?.path ||
     project.files[0]?.path ||
     "";
   const [selectedPath, setSelectedPath] = useState(defaultCodePath);
@@ -729,7 +736,7 @@ export function DeliveryStageView({
         <div>
           <div className="flex items-center gap-2">
             <span className="rounded bg-[#0A0A0A] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-white">
-              Starter ready · v{project.version}
+              {workflowHtml ? "App built" : "Starter ready"} · v{project.version}
             </span>
             {qa && (
               <span className="rounded border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-0.5 text-[10px] font-mono text-[#333333]">
@@ -754,15 +761,23 @@ export function DeliveryStageView({
         </div>
       </div>
 
-      <details open={!shopHtml} className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950">
+      {!workflowHtml && !shopHtml?.includes("lookbook-copy") && constitution && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
+          <p className="text-sm text-indigo-950">{shopHtml ? "Refresh the storefront design and keep your product edits." : "This project uses the older sample generator. Rebuild it to get the new running app."}</p>
+          <button type="button" disabled={busy} onClick={() => onRebuild(constitution.selected_direction_id)}
+            className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Rebuild app</button>
+        </div>
+      )}
+
+      <details open={!shopHtml && !workflowHtml} className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-sm text-emerald-950">
         <summary className="cursor-pointer font-medium">What’s included in this build</summary>
         <dl className="mt-3 space-y-3 leading-relaxed">
           <div><dt className="font-semibold">Available now</dt><dd>
-            {shopHtml ? "Browse the collection, select sizes, edit the bag, and complete demo checkout." :
+            {workflowHtml && workflow ? `Working screens for ${workflow.collections.map(item => item.label).join(", ")}. The preview runs the exported app.` : shopHtml ? "Browse the collection, select sizes, edit the bag, and complete demo checkout." :
               "Explore the sample workspace and its record interactions. The export includes starter source and a database migration."}
           </dd></div>
           <div><dt className="font-semibold">Before publishing</dt><dd>
-            {shopHtml ? "Add your products and connect order fulfilment. Demo checkout takes no payment." :
+            {workflowHtml && workflow ? workflow.limitations.join(" ") : shopHtml ? "Add your products and connect order fulfilment. Demo checkout takes no payment." :
               "Your requested features still need implementation wherever they go beyond the sample workspace. Connect your production data and test the customer workflows."}
           </dd></div>
           <div><dt className="font-semibold">Your original request</dt><dd className="whitespace-pre-wrap break-words">{project.idea_prompt}</dd></div>
@@ -795,7 +810,7 @@ export function DeliveryStageView({
         </Tabs.List>
 
         <Tabs.Content value="preview" forceMount className="data-[state=inactive]:hidden">
-          {shopHtml ? (
+          {shopHtml || workflowHtml ? (
             <div className="rounded-xl border bg-neutral-50 p-2 sm:p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-xs font-medium text-neutral-700">Interactive demo</p>
@@ -809,9 +824,13 @@ export function DeliveryStageView({
                   ))}
                 </div>
               </div>
-              <iframe title={project.title + " storefront preview"} sandbox="allow-scripts allow-forms"
-                srcDoc={shopHtml.replace("preview=false;", "preview=true;")}
-                className={`mx-auto block h-[min(75vh,780px)] min-h-96 w-full rounded-lg border border-[#E5E5E5] bg-white ${previewWidth === "mobile" ? "max-w-[390px]" : ""}`} />
+              {workflowHtml ? (
+                <WorkflowFrame projectId={project.id} title={project.title} document={workflowHtml} mobile={previewWidth === "mobile"} />
+              ) : (
+                <iframe title={project.title + " storefront preview"} sandbox="allow-scripts allow-forms"
+                  srcDoc={shopHtml?.replace("preview=false;", "preview=true;")}
+                  className={`mx-auto block h-[min(75vh,780px)] min-h-96 w-full rounded-lg border border-[#E5E5E5] bg-white ${previewWidth === "mobile" ? "max-w-[390px]" : ""}`} />
+              )}
             </div>
           ) : project.preview_spec && (
             <LiveAppPreview projectId={project.id} spec={project.preview_spec} />
@@ -914,7 +933,7 @@ export function DeliveryStageView({
                   Stage 05 · Source checks
                 </h3>
                 <span className="font-mono text-[11px] text-[#666666]">
-                  Browser execution pending · Cycle {qa.cycle_number}/{qa.max_cycles}
+                  Source analysis · Cycle {qa.cycle_number}/{qa.max_cycles}
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1002,10 +1021,13 @@ export function DeliveryStageView({
             className="rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-5"
           >
             <h4 className="text-xs font-semibold uppercase tracking-wider">
-              Request a change to v{project.version}
+              {workflowHtml ? "Change the app" : "Request a change"} · v{project.version}
             </h4>
             <p className="mt-1 text-xs text-[#666666]">
-              Record what you want to change so it stays with the export and version history. Implement the request in the source before publishing.
+              {workflowHtml ? modelConnected
+                ? "Describe a change to the fields, screens, or actions. A successful build updates the preview and export."
+                : "Connect Groq or Gemini in Studio settings to update the app from an instruction."
+                : "Record the change you want so it stays with the export and version history."}
             </p>
             <div className="mt-3 flex flex-col gap-2 sm:flex-row">
               <input
@@ -1019,10 +1041,10 @@ export function DeliveryStageView({
               />
               <button
                 type="submit"
-                disabled={busy || !iterInput.trim()}
+                disabled={busy || !iterInput.trim() || Boolean(workflowHtml && !modelConnected)}
                 className="inline-flex h-10 items-center justify-center gap-1.5 rounded-lg bg-[#0A0A0A] px-5 text-xs font-medium text-white disabled:opacity-40"
               >
-                Save change request
+                {workflowHtml ? "Build update" : "Save change request"}
               </button>
             </div>
           </form>

@@ -55,6 +55,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
+export type BuildConnection = { provider: "groq" | "gemini"; key: string };
+
+function buildCredentials(connection?: BuildConnection | null) {
+  if (!connection) return undefined;
+  return connection.provider === "groq"
+    ? { preferred_provider: "groq", groq_api_key: connection.key }
+    : { preferred_provider: "gemini", gemini_api_key: connection.key };
+}
+
 export const orchestraApi = {
   health: () => request<ProviderHealth>("/health"),
   listProjects: () => request<ProjectRecord[]>("/api/projects"),
@@ -90,14 +99,14 @@ export const orchestraApi = {
     }),
   generateDesign: (id: string) =>
     request<ProjectRecord>(`/api/projects/${id}/design`, { method: "POST" }),
-  buildAndVerify: (id: string, direction_id: string, preferred_provider?: string) =>
+  buildAndVerify: (id: string, direction_id: string, connection?: BuildConnection | null, rebuild = false, version?: number) =>
     request<ProjectRecord>(`/api/projects/${id}/build`, {
       method: "POST",
       body: JSON.stringify({
         direction_id,
-        credentials: preferred_provider
-          ? { preferred_provider }
-          : undefined,
+        rebuild,
+        version,
+        credentials: buildCredentials(connection),
       }),
     }),
   updateStorefront: (id: string, version: number, products: StorefrontProductEdit[]) =>
@@ -105,10 +114,10 @@ export const orchestraApi = {
       method: "PUT",
       body: JSON.stringify({ version, products }),
     }),
-  iterateProject: (id: string, instruction: string) =>
+  iterateProject: (id: string, instruction: string, connection?: BuildConnection | null) =>
     request<ProjectRecord>(`/api/projects/${id}/iterate`, {
       method: "POST",
-      body: JSON.stringify({ instruction }),
+      body: JSON.stringify({ instruction, credentials: buildCredentials(connection) }),
     }),
   async downloadZip(id: string) {
     const response = await fetch(this.exportZipUrl(id), {

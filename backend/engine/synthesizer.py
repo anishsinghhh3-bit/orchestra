@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from engine import storefront
+from engine.workflow_builder import baseline_specification, baseline_workflow, workflow_title
 from models.schemas import (
     CompetitorInsight,
     DatabaseTableSpec,
@@ -323,105 +324,8 @@ def build_product_specification(idea_prompt: str, research: ResearchDocument) ->
     p = _infer_domain_profile(idea_prompt, research.product_title)
     if p["domain_type"] == "clothing_storefront":
         return storefront.specification(research, p)
-    core = [
-        FeatureItem(
-            id=f"CORE-{i+1}",
-            name=_clean_title(feat),
-            description=feat,
-            priority="core",
-            acceptance_criteria=[
-                "Persists reliably in Supabase PostgreSQL with Row Level Security",
-                "Validates input on both client and FastAPI/Next.js API boundary",
-                "Responsive across 375px mobile and 1440px desktop viewports",
-            ],
-        )
-        for i, feat in enumerate(research.necessary_features[:4])
-    ]
-    secondary = [
-        FeatureItem(
-            id=f"SEC-{i+1}",
-            name=_clean_title(opp),
-            description=opp,
-            priority="secondary",
-            acceptance_criteria=["Non-blocking enhancement layered over core data model"],
-        )
-        for i, opp in enumerate(research.opportunities[:2])
-    ]
-
-    journeys = [
-        UserJourney(
-            name="First-Run Workspace Setup & Core Action",
-            actor=research.target_users[0] if research.target_users else "Primary User",
-            steps=[
-                "Authenticate via Supabase Auth and land on clean workspace overview",
-                "Inspect immediate priorities and key operational metrics",
-                "Create or update a primary record with instant optimistic UI feedback",
-                "Verify state persists and updates related KPIs cleanly",
-            ],
-        ),
-        UserJourney(
-            name="Exception Handling & Audit Verification",
-            actor="Team Operator",
-            steps=[
-                "Filter records by exception/attention status",
-                "Inspect detail drawer, resolve issue, and record audit entry",
-                "Export structured summary report",
-            ],
-        ),
-    ]
-
-    pages = [
-        PageRouteSpec(
-            route="/",
-            title=f"{research.product_title} — Overview",
-            purpose="Executive clarity view displaying operational KPIs, priority queue, and quick creation.",
-            key_components=["TopHeader", "KpiStrip", "PriorityTable", "CreateRecordDialog"],
-        ),
-        PageRouteSpec(
-            route="/workspace",
-            title="Full Workspace & Filtering",
-            purpose="Searchable, sortable management surface for all domain entities.",
-            key_components=["FilterBar", "DataTable", "DetailInspectorDrawer"],
-        ),
-        PageRouteSpec(
-            route="/settings",
-            title="Team, Roles & Supabase Sync",
-            purpose="Role management, workspace preferences, and data export controls.",
-            key_components=["RoleMatrix", "ExportPanel", "ConnectionStatus"],
-        ),
-    ]
-
-    roles = [
-        RolePermissionSpec(
-            role="Owner / Admin",
-            capabilities=["Full CRUD across workspace tables", "Manage team roles & billing", "Export all records"],
-            restrictions=["Cannot bypass server-side audit logging"],
-        ),
-        RolePermissionSpec(
-            role="Operator / Member",
-            capabilities=["Create and update assigned operational records", "View KPIs and activity logs"],
-            restrictions=["Cannot delete workspace or modify security policies"],
-        ),
-    ]
-
-    return ProductSpecification(
-        core_features=core,
-        secondary_features=secondary,
-        user_journeys=journeys,
-        page_structure=pages,
-        navigation_model="Minimal top bar with 4 contextual workspace views and persistent quick-action trigger.",
-        architecture_summary="Next.js App Router (TypeScript + Tailwind + Design Constitution CSS tokens) backed by Supabase Auth, PostgreSQL with strict RLS, and typed REST/Route Handler contracts.",
-        database_requirements=p["tables"],
-        roles_permissions=roles,
-        edge_cases=[
-            "Empty workspace state displays guided onboarding action instead of blank tables",
-            "Concurrent updates handle optimistic conflict gracefully with clear user messaging",
-            "Unauthorized or expired sessions redirect cleanly without leaking partial data",
-            "Slow network requests show subtle inline progress without blocking navigation",
-        ],
-        approved=False,
-        version=1,
-    )
+    title = workflow_title(idea_prompt, research.product_title, p["title"])
+    return baseline_specification(baseline_workflow(idea_prompt, title))
 
 
 def build_design_directions(research: ResearchDocument) -> list[DesignDirection]:

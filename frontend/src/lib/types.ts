@@ -197,6 +197,8 @@ export interface PreviewAppSpec {
   app_name: string;
   tagline: string;
   domain_type: string;
+  workflow?: { limitations: string[]; collections: {label: string}[] } | null;
+  workflow_source?: string | null;
   nav_items: Array<{ id: string; label: string }>;
   kpis: Array<{ label: string; value: string; delta: string }>;
   primary_records_title: string;

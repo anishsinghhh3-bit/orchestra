@@ -76,6 +76,14 @@ class MultiModelRouter:
             "studio_local": "orchestra-fullstack-engineer",
             "cost_per_1k_cents": 0.45,
         },
+        "workflow_blueprint": {
+            "openrouter": "openai/gpt-oss-120b",
+            "gemini": "gemini-3.1-flash-lite",
+            "groq": "openai/gpt-oss-120b",
+            "apinex": "gpt-4o-mini",
+            "studio_local": "orchestra-workflow-compiler",
+            "cost_per_1k_cents": 0.45,
+        },
         "qa_audit": {
             "openrouter": "deepseek/deepseek-v4.1-flash-1017",
             "gemini": "gemini-2.5-flash",
@@ -149,6 +157,7 @@ class MultiModelRouter:
         user_prompt: str,
         credentials: ProviderCredentials | None = None,
         max_tokens: int = 2200,
+        provider_only: bool = False,
     ) -> LLMResult | None:
         """
         Attempts structured JSON generation across configured providers in priority
@@ -156,6 +165,8 @@ class MultiModelRouter:
         or none are configured.
         """
         candidates = self._ordered_candidates(task_profile, credentials)
+        if provider_only and credentials:
+            candidates = [item for item in candidates if item.provider == credentials.preferred_provider]
         if not candidates:
             return None
 
@@ -163,7 +174,8 @@ class MultiModelRouter:
         available = self._get_available_keys(creds)
         cost_rate = self.TASK_ROUTING_TABLE.get(task_profile, {}).get("cost_per_1k_cents", 0.30)
 
-        async with httpx.AsyncClient(timeout=22.0) as client:
+        timeout = 55.0 if task_profile == "workflow_blueprint" else 22.0
+        async with httpx.AsyncClient(timeout=timeout) as client:
             for assignment in candidates:
                 key = available.get(assignment.provider)
                 if not key:
@@ -208,7 +220,9 @@ class MultiModelRouter:
                                     {"role": "system", "content": system_prompt + " Respond ONLY with valid JSON."},
                                     {"role": "user", "content": user_prompt},
                                 ],
-                                "max_tokens": max_tokens,
+                                "max_completion_tokens": max_tokens,
+                                "response_format": {"type": "json_object"},
+                                **({"reasoning_effort": "low"} if assignment.model_name.startswith("openai/gpt-oss-") else {}),
                                 "temperature": 0.25,
                             },
                         )
@@ -228,9 +242,10 @@ class MultiModelRouter:
                         )
 
                     if assignment.provider == AIProviderName.GEMINI:
-                        url = f"https://generativelanguage.googleapis.com/v1beta/models/{assignment.model_name}:generateContent?key={key}"
+                        url = f"https://generativelanguage.googleapis.com/v1beta/models/{assignment.model_name}:generateContent"
                         resp = await client.post(
                             url,
+                            headers={"x-goog-api-key": key},
                             json={
                                 "systemInstruction": {"parts": [{"text": system_prompt + " Respond ONLY with valid JSON."}]},
                                 "contents": [{"parts": [{"text": user_prompt}]}],

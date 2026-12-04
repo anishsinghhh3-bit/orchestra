@@ -1,13 +1,18 @@
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
+from pydantic import ValidationError
 
 from engine import storefront
+from engine.workflow_builder import (
+    BLUEPRINT_INSTRUCTIONS, baseline_workflow, export_workflow, parse_model_blueprint, workflow_title,
+)
 from engine.sandbox import IsolatedSandboxQA
 from engine.synthesizer import (
     build_design_constitution,
@@ -318,19 +323,85 @@ class CentralOrchestrator:
         await self.store.sync_to_supabase_if_configured(project)
         return project
 
+    async def compile_workflow(self, project, preview, constitution, credentials, instruction=None):
+        name = workflow_title(project.idea_prompt, project.title, preview.app_name)
+        explicit_key = bool(credentials and (credentials.groq_api_key or credentials.gemini_api_key))
+        if instruction and not explicit_key:
+            raise ProjectConflict("Connect a Groq or Gemini key in Studio settings to change the workflow from a prompt.")
+        result = None
+        if explicit_key:
+            brief = {
+                "brief": project.idea_prompt,
+                "plan": project.specification.model_dump(mode="json"),
+                "design": constitution.selected_direction_name,
+                "current_blueprint": preview.workflow.model_dump(mode="json") if preview.workflow else None,
+                "change_request": instruction,
+            }
+            result = await self.router.complete_json(
+                task_profile="workflow_blueprint", system_prompt=BLUEPRINT_INSTRUCTIONS,
+                user_prompt=json.dumps(brief), credentials=credentials, max_tokens=6400, provider_only=True,
+            )
+            if not result:
+                raise ProjectConflict("The model could not complete the build. Check your key or try a different provider.")
+        if result:
+            tokens = result.tokens_used
+            cost = result.cost_cents
+            try:
+                blueprint = parse_model_blueprint(result.content, name)
+            except (ValueError, ValidationError) as error:
+                problems = error.errors(include_input=False, include_context=False, include_url=False)[:8] if isinstance(error, ValidationError) else [str(error)]
+                result = await self.router.complete_json(
+                    task_profile="workflow_blueprint",
+                    system_prompt=BLUEPRINT_INSTRUCTIONS + "\nRepair the invalid blueprint. Return the complete JSON object.",
+                    user_prompt=json.dumps({"request": brief, "previous_output": result.content, "validation_errors": problems}),
+                    credentials=credentials, max_tokens=5800, provider_only=True,
+                )
+                if not result:
+                    raise ProjectConflict("The model could not repair its workflow. Try a more specific brief.") from error
+                tokens += result.tokens_used
+                cost += result.cost_cents
+                try:
+                    blueprint = parse_model_blueprint(result.content, name)
+                except (ValueError, ValidationError) as repair_error:
+                    raise ProjectConflict("The model returned a workflow Orchestra could not validate. Try a more specific brief or change request.") from repair_error
+            if instruction and preview.workflow:
+                current = {collection.key: {field.key: field.kind for field in collection.fields}
+                           for collection in preview.workflow.collections}
+                updated = {collection.key: {field.key: field.kind for field in collection.fields}
+                           for collection in blueprint.collections}
+                if not all(updated.get(key, {}).items() >= fields.items() for key, fields in current.items()):
+                    raise ProjectConflict("That change would remove or change an existing field. Try adding a field or changing its label instead.")
+            if instruction and preview.workflow == blueprint:
+                raise ProjectConflict("The model returned the existing workflow. Describe the field, screen, or action you want changed.")
+            preview.workflow_source = f"{result.provider.value}:{result.model_name}"
+            project.tokens_used += tokens
+            project.cost_cents = round(project.cost_cents + cost, 3)
+        else:
+            blueprint = baseline_workflow(project.idea_prompt, name)
+            preview.workflow_source = "Orchestra workflow compiler"
+        preview.workflow = blueprint
+        base_files = generate_application_files(project.research, project.specification, constitution, preview)
+        return export_workflow(base_files, blueprint, project.id, constitution.selected_direction_id)
+
     async def approve_design_and_engineer(
         self,
         project_id: str,
         direction_id: str,
         credentials: ProviderCredentials | None = None,
+        *, rebuild: bool = False, expected_version: int | None = None,
     ) -> ProjectRecord:
         project = await run_in_threadpool(self.store.get_project, project_id)
         if not project or not project.research or not project.specification or not project.design_bundle:
             raise ValueError("Project design stage not initialized")
 
-        if project.current_stage == Stage.DELIVERY:
+        previous_preview = project.preview_spec
+        rebuilding = (project.current_stage == Stage.DELIVERY and rebuild
+                      and previous_preview is not None and previous_preview.workflow is None)
+        if rebuilding and expected_version != project.version:
+            raise ProjectConflict("This project changed. Reopen it before rebuilding.")
+        if project.current_stage == Stage.DELIVERY and not rebuilding:
             return project
-        if project.current_stage != Stage.DESIGN:
+        if project.current_stage != Stage.DESIGN and not rebuilding:
             raise ProjectConflict("Approve the plan and choose a design before building.")
 
         selected: DesignDirection | None = next(
@@ -352,7 +423,7 @@ class CentralOrchestrator:
             Department.DESIGN_UX,
             Stage.DESIGN,
             "constitution_locked",
-            f"Design Constitution locked for '{selected.name}' after 3 independent reviews (usability, hierarchy, requirements).",
+            f"Design Constitution locked for '{selected.name}'.",
             f"{design_model.provider.value}:{design_model.model_name}",
         )
 
@@ -360,68 +431,26 @@ class CentralOrchestrator:
         project.current_stage = Stage.ENGINEERING
         project.status = "running"
 
-        fe_model = self.router.select_model("engineering_code", credentials)
-        be_model = self.router.select_model("engineering_code", credentials)
-        sec_model = self.router.select_model("classification_fast", credentials)
-        qa_model = self.router.select_model("qa_audit", credentials)
-
+        preview_spec = build_preview_spec(project.idea_prompt, project.research, constitution)
+        if preview_spec.domain_type == "clothing_storefront":
+            if rebuilding and previous_preview:
+                preview_spec.storefront_products = previous_preview.storefront_products
+            files = generate_application_files(project.research, project.specification, constitution, preview_spec)
+        else:
+            files = await self.compile_workflow(project, preview_spec, constitution, credentials)
         tasks = [
             EngineeringTask(
-                task_key="ENG-CONTRACT",
-                department=Department.ORCHESTRATOR,
-                title="Establish shared TypeScript & API data contracts",
-                description="Aligns frontend request/response shapes with backend endpoints and Postgres schema.",
-                dependencies=[],
-                model_provider=be_model.provider,
-                model_name=be_model.model_name,
-                status="completed",
-                tokens_used=0,
-                cost_cents=0,
-                output_summary="Published unified record schema and error envelope contract.",
-            ),
-            EngineeringTask(
-                task_key="ENG-BACKEND",
-                department=Department.BACKEND,
-                title="Generate Supabase migrations, RLS policies & Next.js API routes",
-                description="Builds customer-owned PostgreSQL schema, RLS ownership rules, and route handlers.",
-                dependencies=["ENG-CONTRACT"],
-                model_provider=be_model.provider,
-                model_name=be_model.model_name,
-                status="completed",
-                tokens_used=0,
-                cost_cents=0,
-                output_summary="Generated 001_initial_schema.sql and /api/records route handler.",
-            ),
-            EngineeringTask(
-                task_key="ENG-FRONTEND",
+                task_key="BUILD",
                 department=Department.FRONTEND,
-                title="Implement responsive UI strictly adhering to Design Constitution",
-                description="Constructs pages, tokens in globals.css, and interactive components.",
-                dependencies=["ENG-CONTRACT"],
-                model_provider=fe_model.provider,
-                model_name=fe_model.model_name,
+                title="Compile the preview and source export",
+                description="The preview and downloaded application use the same source.",
+                dependencies=[],
+                model_provider=AIProviderName.STUDIO_LOCAL,
+                model_name="orchestra-compiler",
                 status="completed",
-                tokens_used=0,
-                cost_cents=0,
-                output_summary=f"Implemented responsive UI using {selected.name} Design Constitution.",
-            ),
-            EngineeringTask(
-                task_key="ENG-SECURITY",
-                department=Department.SECURITY,
-                title="Audit RLS boundaries, auth flows & key isolation",
-                description="Ensures service_role keys never enter client bundles and all tables enforce RLS.",
-                dependencies=["ENG-BACKEND", "ENG-FRONTEND"],
-                model_provider=sec_model.provider,
-                model_name=sec_model.model_name,
-                status="completed",
-                tokens_used=0,
-                cost_cents=0,
-                output_summary="Verified zero secret exposure and complete RLS coverage.",
-            ),
+                output_summary=f"Built {len(files)} files using {preview_spec.workflow_source or 'the storefront compiler'}.",
+            )
         ]
-
-        preview_spec = build_preview_spec(project.idea_prompt, project.research, constitution)
-        files = generate_application_files(project.research, project.specification, constitution, preview_spec)
 
         project.tasks = tasks
         project.preview_spec = preview_spec
@@ -435,7 +464,7 @@ class CentralOrchestrator:
             Stage.ENGINEERING,
             "engineering_completed",
             f"Generated {len(files)} source files across Frontend, Backend, Security, and QA test suites.",
-            f"{fe_model.provider.value}:{fe_model.model_name}",
+            preview_spec.workflow_source or "orchestra-storefront-compiler",
         )
 
         # Stage 5: Quality Assurance in isolated sandbox with bounded corrections
@@ -452,7 +481,7 @@ class CentralOrchestrator:
             Stage.QA,
             "qa_verified",
             f"Static source checks completed ({qa_report.overall_status}) in cycle {qa_report.cycle_number}/{qa_report.max_cycles}.",
-            f"{qa_model.provider.value}:{qa_model.model_name}",
+            "orchestra-source-checks",
         )
 
         # Stage 6: Delivery
@@ -516,6 +545,21 @@ class CentralOrchestrator:
         project = await run_in_threadpool(self.store.get_project, project_id)
         if not project or not project.preview_spec or not project.design_bundle or not project.design_bundle.constitution:
             raise ValueError("Project must complete initial delivery before iteration")
+
+        if project.preview_spec.workflow:
+            files = await self.compile_workflow(project, project.preview_spec, project.design_bundle.constitution,
+                                                credentials, instruction.strip())
+            project.version += 1
+            for file in files:
+                file.version = project.version
+            project.qa_report, project.files = self.sandbox.run_qa_and_bounded_corrections(
+                project.id, files, project.design_bundle.constitution,
+            )
+            project.versions.append(VersionEntry(version=project.version, timestamp=_now(), summary=instruction.strip()[:120]))
+            self._log_event(project, Department.FRONTEND, Stage.DELIVERY, "workflow_updated",
+                            "Updated the running workflow and export.", project.preview_spec.workflow_source)
+            await run_in_threadpool(self.store.save_project, project)
+            return project
 
         assignment = self.router.select_model("engineering_code", credentials)
         next_version = project.version + 1

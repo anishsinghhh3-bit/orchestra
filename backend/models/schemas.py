@@ -8,6 +8,8 @@ from uuid import UUID
 from urllib.parse import urlparse
 from pydantic import BaseModel, Field, field_validator
 
+from models.workflow import WorkflowBlueprint
+
 
 def _validate_public_https_url(value: str | None) -> str | None:
     if value is None:
@@ -309,6 +311,8 @@ class PreviewAppSpec(BaseModel):
     quick_action_label: str
     design_tokens: dict[str, str]
     storefront_products: list[StorefrontProductEdit] | None = None
+    workflow: WorkflowBlueprint | None = None
+    workflow_source: str | None = None
 
 
 class AgentEvent(BaseModel):
@@ -366,6 +370,8 @@ class PlanUpdateRequest(BaseModel):
 
 class SelectDesignRequest(BaseModel):
     direction_id: str
+    rebuild: bool = False
+    version: int | None = Field(default=None, ge=1)
     credentials: ProviderCredentials | None = None
 
 

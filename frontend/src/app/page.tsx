@@ -17,7 +17,7 @@ import {
   Trash2,
   RefreshCw,
 } from "lucide-react";
-import { orchestraApi } from "@/lib/api";
+import { BuildConnection, orchestraApi } from "@/lib/api";
 import {
   ProductSpecification,
   ProjectRecord,
@@ -59,7 +59,7 @@ export default function OrchestraStudioPage() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [activeProject, setActiveProject] = useState<ProjectRecord | null>(null);
   const [health, setHealth] = useState<ProviderHealth | null>(null);
-  const [preferredProvider, setPreferredProvider] = useState<string>("");
+  const [buildConnection, setBuildConnection] = useState<BuildConnection | null>(null);
 
   const [ideaPrompt, setIdeaPrompt] = useState("");
   const [projectName, setProjectName] = useState("");
@@ -205,7 +205,6 @@ export default function OrchestraStudioPage() {
         request_id: requestId,
         idea_prompt: idea,
         title: name || undefined,
-        preferred_provider: preferredProvider || undefined,
       });
       upsertProjectInList(created);
       requestDraft.current = null;
@@ -264,7 +263,7 @@ export default function OrchestraStudioPage() {
     }
   }
 
-  async function handleBuildWithDirection(directionId: string) {
+  async function handleBuildWithDirection(directionId: string, rebuild = false) {
     if (!activeProject || thinkingPhase) return;
     setErrorMsg(null);
     setThinkingPhase("engineering");
@@ -272,7 +271,9 @@ export default function OrchestraStudioPage() {
       const updated = await orchestraApi.buildAndVerify(
         activeProject.id,
         directionId,
-        preferredProvider || undefined
+        buildConnection,
+        rebuild,
+        rebuild ? activeProject.version : undefined
       );
       upsertProjectInList(updated);
     } catch (err) {
@@ -287,9 +288,9 @@ export default function OrchestraStudioPage() {
     setErrorMsg(null);
     setThinkingPhase("iterate");
     try {
-      const updated = await orchestraApi.iterateProject(activeProject.id, instruction);
+      const updated = await orchestraApi.iterateProject(activeProject.id, instruction, buildConnection);
       upsertProjectInList(updated);
-      setSaveNotice("Change request saved in version history.");
+      setSaveNotice(updated.preview_spec?.workflow ? "Workflow and export updated." : "Change request saved in version history.");
       return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not save the change request");
@@ -388,9 +389,8 @@ export default function OrchestraStudioPage() {
 
           <div className="flex items-center gap-2">
             <WorkforceModal
-              health={health}
-              preferredProvider={preferredProvider}
-              onChangeProvider={setPreferredProvider}
+              connection={buildConnection}
+              onConnect={setBuildConnection}
               totalTokensUsed={totalTokensUsed}
             />
             <button
@@ -702,6 +702,8 @@ export default function OrchestraStudioPage() {
                   onExport={handleExport}
                   onIterate={handleIterate}
                   onSaveProducts={handleUpdateStorefront}
+                  onRebuild={direction => handleBuildWithDirection(direction, true)}
+                  modelConnected={Boolean(buildConnection)}
                 />
               )}
             </motion.div>

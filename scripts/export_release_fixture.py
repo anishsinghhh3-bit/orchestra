@@ -4,14 +4,22 @@ import json
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import zipfile
 
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from main import app
+import main
+from engine.orchestrator import CentralOrchestrator
+from store import ProjectStore
 
-client = TestClient(app, headers={"Authorization": "Bearer " + "a" * 64})
+fixture_dir = TemporaryDirectory()
+root = Path(fixture_dir.name)
+main.store = ProjectStore(root / "data")
+main.orchestrator = CentralOrchestrator(main.store, root / "qa")
+
+client = TestClient(main.app, headers={"Authorization": "Bearer " + "a" * 64})
 
 def payload(response):
     response.raise_for_status()
@@ -19,6 +27,7 @@ def payload(response):
 
 prompts = {
     "operations": "Manage inventory, track orders and understand weekly sales for a small clothing shop.",
+    "booking": "Build a clinic appointment workspace named Willow Clinic. Avoid double-booking doctors.",
     "storefront": "Build me a e commerce store for clothing name orcs",
 }
 variant = sys.argv[1] if len(sys.argv) > 1 else "operations"

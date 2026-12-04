@@ -52,3 +52,21 @@ The Verify exported application workflow builds and exercises both starter expor
 across three viewport widths. Run it before changing a generator. Hosted workspaces
 still use browser credentials. Production accounts and online card checkout require
 separate integrations.
+
+
+## Workflow generation
+
+New inventory, appointment, and client projects build an interactive app. The studio
+loads the exact exported document in a restricted frame. Forms, relations, search,
+CSV export, record actions, and uniqueness rules come from a checked blueprint.
+The preview and exported app keep separate records in browser storage.
+
+Connect a Groq or Gemini key in Studio settings to generate custom collections and
+change an app through instructions. A key is kept in the studio tab for that session
+and the backend sends it only to the selected provider. Invalid blueprints get one
+repair attempt. Changes preserve existing field identifiers and types. The runtime
+has no model-authored scripts, server credentials, or arbitrary dependencies.
+
+Use **Rebuild app** on old deliveries to replace their sample output. Shared data,
+sign-in for generated apps, card payments, and other server integrations are
+separate from the generated browser workflow.

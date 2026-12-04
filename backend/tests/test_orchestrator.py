@@ -96,7 +96,7 @@ def test_sandbox_detects_unsafe_dom_sinks(tmp_path):
     assert any(v.rule == "security.no_unsafe_sinks" for v in report.design_violations)
 
 
-def test_full_six_stage_workflow_and_iteration():
+def test_full_six_stage_workflow_and_iteration(monkeypatch):
     # Include special JSX characters in title to verify codegen safety
     create_res = client.post(
         "/api/projects",
@@ -133,18 +133,30 @@ def test_full_six_stage_workflow_and_iteration():
     assert proj["current_stage"] == "delivery"
     assert proj["qa_report"]["overall_status"] in ("passed", "corrected")
 
-    # Verify generated page.tsx uses safe PAGE_DATA JSON instead of raw JSX text
-    page_file = next(f for f in proj["files"] if f["path"] == "src/app/page.tsx")
-    assert "const PAGE_DATA =" in page_file["content"]
-    assert "{PAGE_DATA.title}" in page_file["content"]
+    # The app shipped inside the zip is the same HTML the studio previews.
+    page_file = next(f for f in proj["files"] if f["path"] == "public/workspace.html")
+    assert "Loom &amp; Ledger {YTD} &quot;Studio&quot;" in page_file["content"]
+    assert proj["preview_spec"]["workflow"]["collections"][0]["key"] == "products"
 
-    iter_res = client.post(
-        f"/api/projects/{pid}/iterate",
-        json={"instruction": "Add CSV export button and weekly margin breakdown alert"},
-    )
+    from main import orchestrator
+    from models.schemas import AIProviderName
+    from providers.router import LLMResult
+    import json
+
+    async def model(**kwargs):
+        data = proj["preview_spec"]["workflow"]
+        data["headline"] = "Stock, orders and supplier reports"
+        return LLMResult(json.dumps(data), AIProviderName.GROQ, "test", 120, 0, True)
+
+    monkeypatch.setattr(orchestrator.router, "complete_json", model)
+    iter_res = client.post(f"/api/projects/{pid}/iterate", json={
+        "instruction": "Change the heading to Stock, orders and supplier reports",
+        "credentials": {"preferred_provider": "groq", "groq_api_key": "synthetic-test-token"},
+    })
     assert iter_res.status_code == 200
     proj_v3 = iter_res.json()
     assert proj_v3["version"] == proj["version"] + 1
+    assert "Stock, orders and supplier reports" in next(f["content"] for f in proj_v3["files"] if f["path"] == "public/workspace.html")
 
     zip_res = client.get(f"/api/projects/{pid}/export")
     assert zip_res.status_code == 200
