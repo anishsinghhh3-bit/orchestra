@@ -209,6 +209,7 @@ function makeInput(field, value) {
     }
   }
   input.name = field.key;
+  input.setAttribute("aria-label", field.label);
   input.required = field.required && field.kind !== "checkbox";
   if (field.kind === "checkbox") input.checked = value === true;
   else input.value = value ?? "";
