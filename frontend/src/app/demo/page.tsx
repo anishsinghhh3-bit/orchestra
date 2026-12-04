@@ -49,6 +49,7 @@ function Shop({demo}: {demo: StorefrontDemo}) {
     const product = products.get(productId);
     if (!product?.sizes.includes(size)) return;
     setReceipt(null);
+    if (count === 1 && delta < 0) setCheckout(false);
     setBag(current => {
       const entry = current.find(line => line.productId === productId && line.size === size);
       if (!entry) return delta > 0 ? [...current, {productId, size, quantity: 1}] : current;
@@ -74,7 +75,7 @@ function Shop({demo}: {demo: StorefrontDemo}) {
           <a href="/" className="inline-flex items-center gap-1 font-semibold text-stone-900">Build in Orchestra <ArrowRight className="size-3" /></a>
         </div>
       </div>
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-3 border-b border-stone-300 px-5 py-5">
+      <header className="sticky top-0 z-10 mx-auto flex max-w-6xl items-center justify-between gap-3 border-b px-5 py-4" style={{backgroundColor: demo.theme.background, borderColor: demo.theme.border}}>
         <strong className="min-w-0 break-words text-2xl tracking-tight">{demo.title}</strong>
         <button type="button" onClick={() => document.getElementById("bag")?.scrollIntoView({block: "start"})} className="inline-flex shrink-0 items-center gap-2 rounded-md px-2 py-1 text-sm font-semibold">
           <ShoppingBag className="size-4" /> Bag ({count})
@@ -86,7 +87,7 @@ function Shop({demo}: {demo: StorefrontDemo}) {
           <ProductCard key={product.id} product={product} add={(id, size) => change(id, size, 1)} />
         )}</div>
         <p role="status" className="mt-4 min-h-6 text-sm font-medium">{notice}</p>
-        <section id="bag" className="mt-7 max-w-2xl scroll-mt-5 rounded-2xl border px-5 py-6 sm:px-8" style={{borderColor: demo.theme.border, backgroundColor: demo.theme.surface}}>
+        <section id="bag" className="mt-7 max-w-2xl scroll-mt-24 rounded-2xl border px-5 py-6 sm:px-8" style={{borderColor: demo.theme.border, backgroundColor: demo.theme.surface}}>
           <h2 className="text-2xl font-semibold">Shopping bag</h2>
           {bag.length ? (
             <div className="mt-3">

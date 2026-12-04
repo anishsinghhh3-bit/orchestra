@@ -17,9 +17,9 @@ export const SAMPLE_DEMO: StorefrontDemo = {
   version: 1,
   theme: DEFAULT_THEME,
   products: [
-    { id: "field-jacket", name: "Field jacket", colour: "Sand", price: 8900, sizes: ["S", "M", "L", "XL"], image: "https://images.unsplash.com/photo-1544923246-77307dd654cb?auto=format&fit=crop&w=800&q=85" },
+    { id: "field-jacket", name: "Field jacket", colour: "Indigo", price: 8900, sizes: ["S", "M", "L", "XL"], image: "https://images.unsplash.com/photo-1544923246-77307dd654cb?auto=format&fit=crop&w=800&q=85" },
     { id: "everyday-tee", name: "Everyday tee", colour: "White", price: 3200, sizes: ["XS", "S", "M", "L", "XL"], image: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=85" },
-    { id: "studio-hoodie", name: "Studio hoodie", colour: "Ochre", price: 6500, sizes: ["S", "M", "L", "XL"], image: "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=800&q=85" },
+    { id: "studio-hoodie", name: "Studio hoodie", colour: "Heather gray", price: 6500, sizes: ["S", "M", "L", "XL"], image: "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=800&q=85" },
   ],
 };
 
@@ -81,4 +81,3 @@ export function decodeDemo(fragment: string): StorefrontDemo {
   const payload = atob(fragment.slice(3).replace(/-/g, "+").replace(/_/g, "/"));
   return demoFrom(JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(Uint8Array.from(payload, byte => byte.charCodeAt(0)))));
 }
-

@@ -2,7 +2,7 @@
   {
     "id": "field-jacket",
     "name": "Field jacket",
-    "colour": "Sand",
+    "colour": "Indigo",
     "price": 8900,
     "sizes": [
       "S",
@@ -29,7 +29,7 @@
   {
     "id": "studio-hoodie",
     "name": "Studio hoodie",
-    "colour": "Ochre",
+    "colour": "Heather gray",
     "price": 6500,
     "sizes": [
       "S",
